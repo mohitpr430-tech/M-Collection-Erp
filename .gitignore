@@ -1,0 +1,15 @@
+*.pyc
+*.egg-info/
+*.swp
+tags
+node_modules/
+__pycache__/
+.vscode/
+.vs/
+.idea/
+.DS_Store
+dist/
+build/
+*.spec
+.mypy_cache/
+.env

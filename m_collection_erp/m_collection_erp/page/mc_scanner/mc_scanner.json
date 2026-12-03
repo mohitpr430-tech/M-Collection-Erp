@@ -1,0 +1,16 @@
+{
+ "doctype": "Page",
+ "name": "mc-scanner",
+ "creation": "2026-12-02 15:16:38.683006",
+ "modified": "2026-12-02 15:30:00.000000",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "system_page": "0",
+ "shared_page": "0",
+ "page_name": "mc-scanner",
+ "title": "Scan Product",
+ "module": "M Collection ERP",
+ "standard": "Yes",
+ "script": null,
+ "style": null
+}
