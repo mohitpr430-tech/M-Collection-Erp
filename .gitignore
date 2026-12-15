@@ -1,2 +1,10 @@
 skills/
 node_modules/
+.tools/
+backend/target/
+frontend/dist/
+frontend/coverage/
+frontend/node_modules/
+*.log
+.env.local
+media-storage/
