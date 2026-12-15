@@ -1,6 +1,6 @@
 # PHASE 1 COMPLETION REPORT — M COLLECTION ERP
 
-Date: 2026-12-15 · Verdict: **Foundation substantially delivered and verified live; 20-item integration suite at 18/20 passing on a fresh database; no critical/high defects open.** This report deliberately does not claim perfection — see Known issues.
+Date: 2026-12-15 · Verdict: **Foundation delivered and verified live; the 20-item integration suite passes 20/20 on a fresh database and unit tests 17/17 after root-causing the last tracked test failure; no critical/high defects open.** This report deliberately does not claim perfection — see Known issues.
 
 ## 1. What was delivered (Completed ✅)
 
@@ -13,7 +13,7 @@ Date: 2026-12-15 · Verdict: **Foundation substantially delivered and verified l
 | Authentication & RBAC | identity module | Live + automated: login, lockout, rate limits, reset (no enumeration), 8 roles × 49 permissions, server-side 403s proven per role, deactivation revokes sessions |
 | Company/categories/brands/attributes | company + catalog modules | Live + automated CRUD, duplicate rejection, inheritance |
 | Product master & variant engine | product module | Live + automated: dimension uniqueness (409), activation gating (422 → 200) |
-| SKU engine | `sku/` | Template-driven (settings), concurrency test (6 threads → 6 distinct SKUs — see K-issue on final rerun), live smoke produced `MC-SHO-CH-SMB-SMK1-WHITE-UK08` |
+| SKU engine | `sku/` | Template-driven (settings), concurrency test (6 threads → 6 distinct SKUs, verified on fresh DB), live smoke produced `MC-SHO-CH-SMB-SMK1-WHITE-UK08` |
 | Barcode/QR + public lookup | `barcode/` | Registry history, primary uniqueness, PNG rendering (live), **public lookup verified to expose no price/cost** |
 | Media | `media/` | MIME/size validation, main image, secure streaming (live upload verified in earlier smoke steps) |
 | CSV import/export | `importexport/` | Live + automated: template, preview (`AWAITING_REVIEW 2 valid / 0 errors` on test file), atomic `COMMITTED`, export |
@@ -28,17 +28,16 @@ Date: 2026-12-15 · Verdict: **Foundation substantially delivered and verified l
 
 - `mvn compile/package` clean on Temurin **JDK 25.0.5.1**; app boots; Flyway V1–V5 applied; bootstrap admin created.
 - `scripts/smoke_test.sh` (live): login → brand/category/attribute reads → product + 2 variants → duplicate rejection (409) → activation gate (422) → **SKU generated per template** → barcode + public lookup (no price leak) → authenticated lookup (price visible with `PRODUCT_VIEW`) → price change + history → activation 200 → **CSV import preview + COMMITTED** → export contains imported rows → audit entries present → RBAC 403 → real dashboard stats.
-- Backend unit tests: **9/9 pass** (SKU transforms, password policy, rate limiter).
-- Integration suite (`Phase1EndToEndIntegrationTest`, 20 tests, fresh DB, run `test18`): **18 pass / 2 fail** (see §3). Earlier full-suite runs surfaced and drove fixes for 12 real defects (all closed, listed in KNOWN_ISSUES).
-- Frontend: `tsc` strict + vite build clean; Vitest 15/15.
+- Backend unit tests: **17/17 pass** (PasswordPolicy 7, SkuCode 9, RateLimiter 1).
+- Integration suite (`Phase1EndToEndIntegrationTest`, 20 tests): **20/20 pass on a fresh database** (final `mvn verify`, 2026-12-15). The two failures tracked at the 18/20 stage were both closed and regression-verified: the concurrent-SKU harness check (platform-independent SQL duplicate check, 6-thread race verified) and the barcode PNG 500 — root-caused as Accept-header negotiation, fixed with a dedicated 406 handler plus a binary-aware test client (K-01, closed in KNOWN_ISSUES.md).
+- Frontend: `tsc` strict + vite build clean (1,758 modules, 0 errors); Vitest 15/15 (re-run on rebuilt toolchain).
 
 ## 3. Not fully green (honest)
 
-1. **Integration suite 18/20** on the final fresh-DB run: `concurrentSkuGenerationProducesDistinctSkus` failed due to a **test-harness** JDBC array-binding bug — fixed after that run but the fix has **not** been re-verified on a fresh database (needs one more suite run). `barcodeImageRendersAsPng` → K-01 (500 under test client, root cause not yet identified; live rendering worked in smoke).
-2. **Docker/compose not executed here** (no root/Docker) — staging bring-up is a UAT step (K-02).
-3. Password-reset delivery is log-based until SMTP is configured (K-03).
-4. Variant matrix UI uses single-add + list; grid editor is a UI uplift (K-05) — API exists.
-5. MFA architecture reserved (columns, no flows) — deferred by decision ADR-009.
+1. **Docker/compose not executed here** (no root/Docker) — staging bring-up is a UAT step (K-02).
+2. Password-reset delivery is log-based until SMTP is configured (K-03).
+3. Variant matrix UI uses single-add + list; grid editor is a UI uplift (K-05) — API exists.
+4. MFA architecture reserved (columns, no flows) — deferred by decision ADR-009.
 
 ## 4. Partially completed / deferred by design
 
@@ -48,7 +47,7 @@ Date: 2026-12-15 · Verdict: **Foundation substantially delivered and verified l
 
 ## 5. Recommended next steps
 
-1. Run `mvn verify` once more on a clean DB (CI does exactly this) to confirm 20/20.
+1. ~~Run `mvn verify` once more on a clean DB~~ — **done 2026-12-15: 20/20 on a fresh database** (CI runs exactly this on every push).
 2. `docker compose up -d --build` on a Docker host; execute `docs/UAT_CHECKLIST.md`.
 3. Configure SMTP for password resets; decide QR public-lookup domain and set `barcode_generation.publicLookupBaseUrl`.
 4. UI uplift: variant matrix grid editor; brand logo upload.

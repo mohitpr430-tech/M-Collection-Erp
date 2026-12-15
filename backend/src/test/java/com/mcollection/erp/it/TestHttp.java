@@ -37,10 +37,14 @@ public final class TestHttp {
     }
 
     public static Response request(String method, String url, String token, String jsonBody) {
+        return request(method, url, token, jsonBody, "application/json");
+    }
+
+    public static Response request(String method, String url, String token, String jsonBody, String accept) {
         try {
             HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url));
             b.header("Content-Type", "application/json");
-            b.header("Accept", "application/json");
+            b.header("Accept", accept);
             if (token != null && !token.isBlank()) b.header("Authorization", "Bearer " + token);
             if (jsonBody == null) {
                 b = b.method(method, HttpRequest.BodyPublishers.noBody());
@@ -51,6 +55,23 @@ public final class TestHttp {
             return new Response(res.statusCode(), res.body());
         } catch (Exception e) {
             throw new RuntimeException("HTTP " + method + " " + url + " failed: " + e.getMessage(), e);
+        }
+    }
+
+    public record BinaryResponse(int status, String contentType, byte[] body) {
+    }
+
+    /** Fetch a binary resource (e.g. PNG rendering) with a browser-like Accept header. */
+    public static BinaryResponse getBinary(String url, String token) {
+        try {
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url));
+            b.header("Accept", "image/png,image/*;q=0.9,*/*;q=0.8");
+            if (token != null && !token.isBlank()) b.header("Authorization", "Bearer " + token);
+            HttpResponse<byte[]> res = CLIENT.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
+            return new BinaryResponse(res.statusCode(),
+                    res.headers().firstValue("Content-Type").orElse(""), res.body());
+        } catch (Exception e) {
+            throw new RuntimeException("GET " + url + " failed: " + e.getMessage(), e);
         }
     }
 

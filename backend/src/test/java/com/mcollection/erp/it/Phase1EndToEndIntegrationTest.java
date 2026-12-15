@@ -277,9 +277,14 @@ class Phase1EndToEndIntegrationTest extends AbstractPostgresIntegrationTest {
         List<Map<String, Object>> entries = list.jsonList();
         assertFalse(entries.isEmpty());
         String entryId = entries.get(0).get("id").toString();
-        TestHttp.Response img = TestHttp.request("GET", base() + "/barcode/" + entryId + "/image.png", pmToken, null);
-        assertEquals(200, img.status());
-        assertTrue(img.body().length() > 400, "PNG base64 length indicates real image: " + img.body().length());
+        TestHttp.BinaryResponse img = TestHttp.getBinary(base() + "/barcode/" + entryId + "/image.png", pmToken);
+        assertEquals(200, img.status(), "image endpoint must render");
+        assertTrue(img.contentType().startsWith("image/png"), "content type: " + img.contentType());
+        byte[] pngMagic = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        for (int i = 0; i < pngMagic.length; i++) {
+            assertEquals(pngMagic[i], img.body()[i], "PNG signature byte " + i);
+        }
+        assertTrue(img.body().length > 100, "PNG byte length indicates real image: " + img.body().length);
     }
 
     // ------------------------------------------------------- import/export
