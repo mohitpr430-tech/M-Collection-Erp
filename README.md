@@ -1,6 +1,6 @@
-# M COLLECTION ERP — Phase 1 Foundation
+# M COLLECTION ERP — Phase 1 & 2
 
-Enterprise ERP foundation for **M Collection** (footwear & clothing business): identity/RBAC, company, catalog, product master, variant engine, SKU generation, barcode/QR registry, media, CSV import/export and immutable audit — built to be extended with inventory, POS, wholesale, GST and accounting in later phases **without schema redesign**.
+Enterprise ERP for **M Collection** (footwear & clothing business): identity/RBAC, company, catalog, product master, variant engine, SKU generation, barcode/QR registry, media, CSV import/export, immutable audit — plus **Phase 2 warehouse & inventory**: WMS location tree with capacity engine, immutable stock ledger with balance projections, opening stock (manual + CSV), transfers with reversals, adjustments with approvals, stock counts, reservations and QR lookup tokens. Built to be extended with purchases, POS, wholesale, GST and accounting in later phases **without schema redesign**.
 
 ## Stack (pinned)
 
@@ -16,7 +16,7 @@ Enterprise ERP foundation for **M Collection** (footwear & clothing business): i
 
 ```
 backend/    Spring Boot modular monolith (com.mcollection.erp.*)
-  src/main/resources/db/migration/   V1–V5 Flyway migrations
+  src/main/resources/db/migration/   V1–V7 Flyway migrations
 frontend/   Vite + React SPA (src/pages per SCREEN_REGISTRY)
 docs/       Architecture, data dictionary, screen registry, UAT, reports
 scripts/    Rebuildable toolchain + verification scripts
@@ -47,12 +47,14 @@ cd frontend && npm install && npm run dev
 
 Verified end-to-end in this environment by `scripts/smoke_test.sh` (login → RBAC → catalog → product/variants → SKU → barcode → public lookup → CSV import commit → audit) and `Phase1EndToEndIntegrationTest`.
 
-## Phase 1 scope
+## Scope (Phase 1 & 2)
 
-In: authentication/sessions/RBAC, company config, categories/brands, dynamic attribute engine, products, variants, SKU engine, barcode/QR registry + **secure public lookup** (Google-Lens compatible), media, CSV import/export with preview, audit + security events, responsive UI (screen registry `SCREEN_REGISTRY.md`).
+Phase 1: authentication/sessions/RBAC, company config, categories/brands, dynamic attribute engine, products, variants, SKU engine, barcode/QR registry + **secure public lookup** (Google-Lens compatible), media, CSV import/export with preview, audit + security events, responsive UI (screen registry `SCREEN_REGISTRY.md`).
 
-Out (prepared for): inventory/warehouse (Phase 2), purchases + moving-weighted-average cost postings (Phase 3 — schema ready), POS, wholesale credit, GST, accounting.
+Phase 2: warehouse & inventory — WMS location tree + capacity rules, opening stock (manual + CSV), stock transfers with reversals, adjustments with approval flow, stock counts, reservations with expiry, low-stock alerts, immutable stock ledger + balance projections, QR lookup tokens with public-exposure policy.
+
+Out (prepared for): purchases + moving-weighted-average cost postings (Phase 3 — schema ready), POS, wholesale credit, GST, accounting.
 
 ## Key documents
 
-`docs/ARCHITECTURE.md` · `docs/DATA_DICTIONARY.md` · `docs/SCREEN_REGISTRY.md` · `docs/DESIGN_SYSTEM.md` · `docs/DEPLOYMENT.md` · `docs/UAT_CHECKLIST.md` · `docs/KNOWN_ISSUES.md` · `docs/PHASE1_COMPLETION_REPORT.md`
+`docs/ARCHITECTURE.md` · `docs/DATA_DICTIONARY.md` · `docs/SCREEN_REGISTRY.md` · `docs/DESIGN_SYSTEM.md` · `docs/DEPLOYMENT.md` · `docs/UAT_CHECKLIST.md` · `docs/KNOWN_ISSUES.md` · `docs/PHASE1_COMPLETION_REPORT.md` · `docs/PHASE2_ASSESSMENT.md` · `docs/PHASE2_COMPLETION_REPORT.md`

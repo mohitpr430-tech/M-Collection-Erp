@@ -1,10 +1,19 @@
-skills/
+# --- dependencies & build artifacts ---
 node_modules/
-.tools/
 backend/target/
 frontend/dist/
 frontend/coverage/
-frontend/node_modules/
-*.log
-.env.local
+*.tsbuildinfo
+
+# --- environment & secrets (never commit) ---
+.env
+.env.*
+
+# --- sandbox-only / local working dirs (never publish) ---
+skills/
+.tools/
+download/
+upload/
+db/
 media-storage/
+*.log
