@@ -162,6 +162,8 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
         <configuration>
+          <!-- deterministic suite order: Phase1 -> Phase2 -> Phase3 (Phase1 asserts global counts) -->
+          <runOrder>alphabetical</runOrder>
           <includes>
             <include>**/*IntegrationTest.java</include>
           </includes>

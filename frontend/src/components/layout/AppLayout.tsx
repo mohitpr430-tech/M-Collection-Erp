@@ -4,6 +4,7 @@ import {
   LayoutDashboard, Package, FolderTree, Tags, Shapes, Upload, Users, ShieldCheck,
   Building2, Settings, History, Bell, Search, LogOut, UserCircle,
   Warehouse, Boxes, ScanBarcode,
+  Truck, ClipboardList, ShoppingCart, PackageCheck, ReceiptText, Calculator, Undo2,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { authApi } from '../../api/auth';
@@ -28,6 +29,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
     { to: '/warehouse', label: 'Warehouse', icon: <Warehouse size={17} />, permission: 'WAREHOUSE_VIEW' },
     { to: '/inventory', label: 'Inventory', icon: <Boxes size={17} />, permission: 'INVENTORY_VIEW' },
     { to: '/scan', label: 'Scanner', icon: <ScanBarcode size={17} />, permission: 'BARCODE_SCAN' },
+    { to: '/suppliers', label: 'Suppliers', icon: <Truck size={17} />, permission: 'SUPPLIER_VIEW' },
+    { to: '/purchase', label: 'Procurement', icon: <ShoppingCart size={17} />, permission: 'PURCHASE_VIEW' },
+    { to: '/purchase/requisitions', label: 'Requisitions', icon: <ClipboardList size={17} />, permission: 'PURCHASE_VIEW' },
+    { to: '/purchase/orders', label: 'Purchase Orders', icon: <ShoppingCart size={17} />, permission: 'PURCHASE_VIEW' },
+    { to: '/purchase/receiving', label: 'Goods Receiving', icon: <PackageCheck size={17} />, permission: 'GRN_VIEW' },
+    { to: '/purchase/returns', label: 'Purchase Returns', icon: <Undo2 size={17} />, permission: 'PURCHASE_RETURN_VIEW' },
+    { to: '/purchase/costs', label: 'Landed Cost', icon: <Calculator size={17} />, permission: 'LANDED_COST_VIEW' },
+    { to: '/costing', label: 'Costing', icon: <ReceiptText size={17} />, permission: 'PURCHASE_COST_VIEW' },
     { to: '/users', label: 'Users', icon: <Users size={17} />, permission: 'USER_VIEW' },
     { to: '/roles', label: 'Roles', icon: <ShieldCheck size={17} />, permission: 'ROLE_VIEW' },
     { to: '/audit', label: 'Audit Log', icon: <History size={17} />, permission: 'AUDIT_VIEW' },

@@ -75,3 +75,46 @@ Stable screen IDs. Reference images: `upload/06a66372-…png` (M Collection mock
 | MOB-004 | Mobile Stock Count | ✅ Implemented (responsive) | `/inventory/counts` drawer | `INVENTORY_STOCK_COUNT` | Large touch targets for counted qty |
 
 **Phase 2 test coverage:** warehouse/rack/shelf rules, capacity enforcement + override audit, opening stock (manual + CSV preview/commit), insufficient-stock/negative attempts, transfer conservation + concurrency (no oversell), adjustment workflow incl. self-approval block, count lifecycle, reservation idempotency, ledger DB immutability, reconciliation, QR token lookup + revocation + guessing, public field policy, RBAC denials — all in `Phase2EndToEndIntegrationTest` on real PostgreSQL.
+
+---
+
+# SCREEN REGISTRY — Phase 3 (Purchase, Suppliers, GRN, Landed Cost & Costing)
+
+All screens use real backend APIs (no fabricated data). "Mapped" = consolidated into a parent screen as a tab/section rather than a separate route — the mapping is recorded honestly below.
+
+| ID | Screen | Status | Route | Permissions (server-enforced) | Notes |
+| --- | --- | --- | --- | --- | --- |
+| SUP-001 | Supplier Dashboard | ✅ Implemented (KPI header of directory) | `/suppliers` | `SUPPLIER_VIEW` | Live KPIs from directory totals (registered/active/blocked/China-origin) |
+| SUP-002 | Supplier Directory | ✅ Implemented | `/suppliers` | `SUPPLIER_VIEW` | Search + type/origin/status filters, status badges, pagination |
+| SUP-003 | Add Supplier | ✅ Implemented | `/suppliers/new` (modal on directory) | `SUPPLIER_CREATE` | Domestic/international; GSTIN/PAN validated only for country=INDIA (server-side) |
+| SUP-004 | Supplier Profile | ✅ Implemented | `/suppliers/:id` | `SUPPLIER_VIEW` | Info, contacts, addresses, tax & terms; edit drawer (optimistic lock); block/unblock with reason |
+| SUP-005 | Supplier Purchase History | ✅ Implemented (Profile tab) | `/suppliers/:id` → Purchase history | `SUPPLIER_VIEW` | Unified PO/GRN/return/credit-note/invoice timeline from live tables |
+| SUP-006 | Supplier Outstanding | ✅ Implemented (Profile tab) | `/suppliers/:id` → Outstanding | `SUPPLIER_BALANCE_VIEW` | Opening + ledger Σ + open invoice refs; reconciles with balance ledger |
+| PUR-001 | Purchase Dashboard | ✅ Implemented | `/purchase` | `PURCHASE_VIEW` | Real tiles: POs awaiting approval, to-receive, requisitions, draft GRNs, valuation |
+| PUR-002 | Purchase Requisition | ✅ Implemented | `/purchase/requisitions` | `PURCHASE_VIEW` (+`PURCHASE_CREATE` to add) | List + create modal (multi-line, preferred supplier, expected price, priority) |
+| PUR-003 | Requisition Details | ✅ Implemented | `/purchase/requisitions/:id` | `PURCHASE_VIEW` + workflow perms | Submit/approve/reject/cancel/convert-to-PO; conversion requires uniform preferred supplier |
+| PUR-004 | Purchase Order Listing | ✅ Implemented | `/purchase/orders` | `PURCHASE_VIEW` | Status/supplier filters, received progress, values |
+| PUR-005 | Create Purchase Order | ✅ Implemented | `/purchase/orders/new` | `PURCHASE_CREATE` | Unit derived from product type (SHOES→pairs); totals computed server-side |
+| PUR-006 | Purchase Order Details | ✅ Implemented | `/purchase/orders/:id` | `PURCHASE_VIEW` | Lines w/ received+remaining, totals, workflow history; receiving shortcut |
+| PUR-007 | Purchase Order Approval | ✅ Implemented (PO detail actions) | `/purchase/orders/:id` | `PURCHASE_APPROVE` | Approve/reject(reason)/hold/resume/close — server-enforced |
+| PUR-008 | Purchase Order Print/PDF | ✅ Implemented (print view) | `/purchase/orders/:id/print` | `PURCHASE_VIEW` | Print-optimized document; browser print-to-PDF; server-side PDF generation deferred (recorded) |
+| GRN-001 | Goods Receiving Dashboard | ✅ Implemented | `/purchase/receiving` | `GRN_VIEW` | GRN history with status filters |
+| GRN-002 | Create Goods Receipt | ✅ Implemented | `/purchase/receiving/new?poId=` | `GRN_CREATE` | PO scaffold with ordered/received/**remaining** per line |
+| GRN-003 | Barcode Receiving | ✅ Implemented (in GRN-002) | same page, scan panel | `GRN_CREATE` + `BARCODE_SCAN` for lookup | Reuses Phase 2 `/barcode/lookup/{code}`; scanned line highlighted; no duplicate barcodes |
+| GRN-004 | Quality Inspection | ✅ Implemented (detail modal + GRN-005) | `/purchase/receiving/:id` → Inspect | `GRN_INSPECT` | accepted/damaged/rejected split + quarantine shelf + notes; records inspections |
+| GRN-005 | GRN Details | ✅ Implemented | `/purchase/receiving/:id` | `GRN_VIEW` | Lines, inspection records, post action (single-tx posting) |
+| GRN-006 | GRN History | ✅ Implemented (GRN-001 list) | `/purchase/receiving` | `GRN_VIEW` | Status filters incl. POSTED history |
+| COST-001 | Purchase Cost Breakdown | ✅ Implemented | `/purchase/costs`, `/purchase/costs/:id` | `LANDED_COST_VIEW` | Charges list + per-charge allocation breakdown |
+| COST-002 | Landed Cost Allocation | ✅ Implemented (modal on COST-001) | `/purchase/costs` → Allocate | `LANDED_COST_CREATE` (+APPROVE for MANUAL/post) | QUANTITY/VALUE/WEIGHT/MANUAL; exact-total allocation |
+| COST-003 | Variant Average Cost | ✅ Implemented | `/costing/variants/:variantId` | `PURCHASE_COST_VIEW` | WAC balance, origin split, preserved layers, cost history |
+| COST-004 | Cost History | ✅ Implemented (COST-003 section) | same page | `PURCHASE_COST_VIEW` | Immutable event trail with before→after values |
+| PRET-001 | Purchase Return Listing | ✅ Implemented | `/purchase/returns` | `PURCHASE_RETURN_VIEW` | Status filters, qty/value, GRN reference |
+| PRET-002 | Create Purchase Return | ✅ Implemented (modal) | `/purchase/returns` → + New | `PURCHASE_RETURN_CREATE` | Posted-GRN picker; eligibility shows accepted max |
+| PRET-003 | Purchase Return Details | ✅ Implemented | `/purchase/returns/:id` | `PURCHASE_RETURN_VIEW` | Lines + reversal rates; approve/post workflow |
+| PRET-004 | Supplier Credit Notes | ✅ Implemented | `/purchase/credit-notes` | `PURCHASE_RETURN_VIEW` | Auto-created references from posted returns |
+| (bonus) | Supplier Invoice References | ✅ Implemented | `/purchase/invoices` | `SUPPLIER_BALANCE_VIEW` (+`SUPPLIER_EDIT` to record) | Payable foundation: remaining computed; void with compensating ledger entry |
+| MOB-001 | Mobile Goods Receiving | ✅ Responsive variant | `/purchase/receiving/new` | `GRN_CREATE` | Single-column responsive layout of GRN-002 |
+| MOB-002 | Mobile Barcode Receiving | ✅ Responsive variant | scan panel of GRN-002 | `GRN_CREATE` | Scan→identify→qty on touch layouts |
+| MOB-003 | Mobile Quality Inspection | ✅ Responsive variant | inspect modal of GRN-005 | `GRN_INSPECT` | Split-entry fields collapse to one column |
+
+**Test coverage per screen** is at API level in `Phase3EndToEndIntegrationTest` (17 scenarios incl. RBAC denials, concurrency, ledger reconciliation) + 39 backend unit tests + 19 Vitest tests. Playwright browser E2E: NOT IMPLEMENTED in Phase 3 (recorded in PROCUREMENT_TEST_PLAN.md §4).

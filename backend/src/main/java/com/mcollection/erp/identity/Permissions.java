@@ -79,6 +79,35 @@ public final class Permissions {
     // BARCODE (Phase 2)
     public static final String BARCODE_SCAN = "BARCODE_SCAN";
     public static final String BARCODE_LOOKUP_SETTINGS = "BARCODE_LOOKUP_SETTINGS";
+    // SUPPLIER (Phase 3)
+    public static final String SUPPLIER_VIEW = "SUPPLIER_VIEW";
+    public static final String SUPPLIER_CREATE = "SUPPLIER_CREATE";
+    public static final String SUPPLIER_EDIT = "SUPPLIER_EDIT";
+    public static final String SUPPLIER_BLOCK = "SUPPLIER_BLOCK";
+    // PURCHASE (Phase 3)
+    public static final String PURCHASE_VIEW = "PURCHASE_VIEW";
+    public static final String PURCHASE_CREATE = "PURCHASE_CREATE";
+    public static final String PURCHASE_EDIT = "PURCHASE_EDIT";
+    public static final String PURCHASE_SUBMIT = "PURCHASE_SUBMIT";
+    public static final String PURCHASE_APPROVE = "PURCHASE_APPROVE";
+    public static final String PURCHASE_CANCEL = "PURCHASE_CANCEL";
+    // GRN (Phase 3)
+    public static final String GRN_VIEW = "GRN_VIEW";
+    public static final String GRN_CREATE = "GRN_CREATE";
+    public static final String GRN_INSPECT = "GRN_INSPECT";
+    public static final String GRN_POST = "GRN_POST";
+    // LANDED COST (Phase 3)
+    public static final String LANDED_COST_VIEW = "LANDED_COST_VIEW";
+    public static final String LANDED_COST_CREATE = "LANDED_COST_CREATE";
+    public static final String LANDED_COST_APPROVE = "LANDED_COST_APPROVE";
+    // PURCHASE RETURN (Phase 3)
+    public static final String PURCHASE_RETURN_VIEW = "PURCHASE_RETURN_VIEW";
+    public static final String PURCHASE_RETURN_CREATE = "PURCHASE_RETURN_CREATE";
+    public static final String PURCHASE_RETURN_APPROVE = "PURCHASE_RETURN_APPROVE";
+    public static final String PURCHASE_RETURN_POST = "PURCHASE_RETURN_POST";
+    // PAYABLE / COSTING (Phase 3)
+    public static final String SUPPLIER_BALANCE_VIEW = "SUPPLIER_BALANCE_VIEW";
+    public static final String PURCHASE_COST_VIEW = "PURCHASE_COST_VIEW";
     // AUDIT / SYSTEM / CORE
     public static final String AUDIT_VIEW = "AUDIT_VIEW";
     public static final String SETTINGS_VIEW = "SETTINGS_VIEW";
