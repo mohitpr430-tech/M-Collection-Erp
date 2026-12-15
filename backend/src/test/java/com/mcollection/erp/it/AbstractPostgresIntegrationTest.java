@@ -62,6 +62,11 @@ public abstract class AbstractPostgresIntegrationTest {
         // deterministic bootstrap admin for tests
         registry.add("mc.bootstrap.admin-email", () -> "admin-test@mcollection.in");
         registry.add("mc.bootstrap.admin-password", () -> "BootStrap!2026");
+        // both ordered suites log in several users from 127.0.0.1 within one minute window —
+        // raise the (production-safe) fixed-window limits for IT only; limiter logic itself
+        // stays covered by RateLimiterTest and the 429 behaviour in production config.
+        registry.add("mc.security.login-rate-limit", () -> "1000");
+        registry.add("mc.security.public-lookup-rate-limit", () -> "1000");
     }
 
     protected String base() {

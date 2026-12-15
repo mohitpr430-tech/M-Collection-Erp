@@ -33,3 +33,45 @@ Stable screen IDs. Reference images: `upload/06a66372-…png` (M Collection mock
 **Test scenarios per screen** are exercised at API level in `Phase1EndToEndIntegrationTest` (auth flows, RBAC denials, duplicates, activation gating, SKU concurrency, lookup safety, import commit, audit immutability, deactivation) and via Vitest for shared components. Manual UAT: `docs/UAT_CHECKLIST.md`.
 
 **Deferred intentionally (Phase 2+):** POS billing, warehouse/rack views, live stock panels, e-commerce/marketplace screens — mockup serves as the visual reference.
+
+---
+
+# SCREEN REGISTRY — Phase 2 (Warehouse, Inventory & Barcode)
+
+| ID | Screen | Status | Route | Permissions (server-enforced) | Notes |
+| --- | --- | --- | --- | --- | --- |
+| WARE-001 | Warehouse Overview | ✅ Implemented | `/warehouse` | `WAREHOUSE_VIEW` | Warehouse selector (multi-warehouse ready, single focused), summary cards |
+| WARE-002 | Warehouse Details | ✅ Implemented | `/warehouse` (header card) | `WAREHOUSE_VIEW` | Code, name, address, status |
+| WARE-003 | Rack Management | ✅ Implemented | `/warehouse` → rack cards + create form | `LOCATION_CREATE`/`LOCATION_EDIT` | Rack code + configurable shelf count (default 4) + default capacity |
+| WARE-004 | Rack Detail with Shelf Positions | ✅ Implemented | rack card | `LOCATION_VIEW` | Visual shelf rows with occupancy bars |
+| WARE-005 | Shelf Management | ✅ Implemented | shelf rows → config drawer | `LOCATION_EDIT` | Status (ACTIVE/BLOCKED/MAINTENANCE), capacity editing |
+| WARE-006 | Shelf Capacity Configuration | ✅ Implemented | config drawer | `LOCATION_EDIT` (+`LOCATION_CAPACITY_OVERRIDE` when below occupancy) | Pair-equivalents; per-packaging rules shown; override requires mandatory reason + audit |
+| WARE-007 | Location-wise Stock Overview | ✅ Implemented | rack cards (occupancy) | `LOCATION_VIEW` | Occupied/capacity per shelf, colour states |
+| WARE-008 | Location Stock Details | ✅ Implemented | shelf click → drawer | `LOCATION_VIEW` | Rows per variant: available/on-hand |
+| INV-001 | Inventory Dashboard | ✅ Implemented | `/inventory` (summary strip in OpeningStock module + dashboard) | `INVENTORY_VIEW` | Real aggregates only — zero when genuinely zero |
+| INV-002 | Inventory Listing | ✅ Implemented | `/inventory` | `INVENTORY_VIEW` | Server-side q/stockFilter/status/sort/pagination |
+| INV-003 | Variant Stock Details | ✅ Implemented | `/inventory/variants/:variantId` | `INVENTORY_VIEW` | Totals per status + all locations |
+| INV-004 | Stock Ledger | ✅ Implemented | `/inventory/ledger` (+ per-variant) | `INVENTORY_LEDGER_VIEW` | Immutable entries, movement-type filter |
+| INV-005 | Opening Stock Entry | ✅ Implemented | `/inventory/opening-stock` (drawer) | `INVENTORY_OPENING_STOCK` | SKU-resolve, location pick, mandatory reason, idempotency key |
+| INV-006 | Bulk Opening Stock Import | ✅ Implemented | `/inventory/opening-stock` (CSV panel) | `INVENTORY_OPENING_STOCK` | Template download → preview (row errors) → commit; invalid rows never post |
+| INV-007 | Stock Movement | ✅ Implemented | `/inventory/movements` | `INVENTORY_VIEW` (+`INVENTORY_MOVEMENT_CREATE` to post) | Document list with reversal action |
+| INV-008 | Location Transfer | ✅ Implemented | `/inventory/movements` (drawer) | `INVENTORY_MOVEMENT_CREATE` | Partial transfers, capacity override reason field, idempotency key |
+| INV-009 | Stock Adjustment | ✅ Implemented | `/inventory/adjustments` | `INVENTORY_ADJUSTMENT_CREATE` | Before/after quantities, mandatory reason, submit |
+| INV-010 | Adjustment Approval | ✅ Implemented | `/inventory/adjustments` (actions) | `INVENTORY_ADJUSTMENT_APPROVE` | Approve/reject(reason)/post; self-approval blocked server-side |
+| INV-011 | Physical Stock Count | ✅ Implemented | `/inventory/counts` | `INVENTORY_STOCK_COUNT` | FULL/LOCATION sessions with system-qty snapshot |
+| INV-012 | Stock Count Variance Review | ✅ Implemented | count drawer | `INVENTORY_STOCK_COUNT`/`INVENTORY_STOCK_COUNT_APPROVE` | Variance per line; submit→approve→post |
+| INV-013 | Low Stock Alerts | ✅ Implemented | `/inventory/alerts` | `INVENTORY_VIEW` (+`INVENTORY_THRESHOLD_EDIT` inline) | LOW_STOCK / REORDER_REQUIRED / OUT_OF_STOCK |
+| INV-014 | Stock Reservation Overview | ✅ Implemented | `/inventory/reservations` | `INVENTORY_RESERVATION_MANAGE` | Reserve (idempotent ref) / release |
+| BAR-001 | Barcode Label Preview | ✅ Implemented | `/barcode/labels` | `BARCODE_VIEW`/`BARCODE_GENERATE` | Code 128 PNG (authed blob loader) |
+| BAR-002 | QR Label Preview | ✅ Implemented | `/barcode/labels` | same | QR = HTTPS token URL; regenerate revokes old |
+| BAR-003 | Mobile Barcode Scanner | ✅ Implemented | `/scan` | `BARCODE_SCAN` | Native BarcodeDetector w/ camera-permission + manual fallback (device UAT pending) |
+| BAR-004 | Barcode Lookup Result | ✅ Implemented | scanner result card | `BARCODE_SCAN` | Image, name, SKU/size, availability, all locations |
+| BAR-005 | Public QR Lookup Page | ✅ Implemented | `/l/:token` (public route) | public (rate-limited) | Mobile-first; policy fields; never cost/customer data |
+| BAR-006 | Barcode Lookup Settings | ✅ Implemented | `/barcode/settings` | `BARCODE_LOOKUP_SETTINGS` | Availability/location/image toggles; location opt-in warns about the trade-off |
+| BAR-007 | Barcode History | ✅ Implemented | `/barcode/labels` → history modal | `BARCODE_VIEW` | Registry entries with retirement |
+| MOB-001 | Mobile Inventory Search | ✅ Implemented (responsive) | `/inventory` under 640px | `INVENTORY_VIEW` | Same server-filtered list, stacked cards |
+| MOB-002 | Mobile Stock Details | ✅ Implemented (responsive) | `/inventory/variants/:id` | `INVENTORY_VIEW` | Tile layout collapses to single column |
+| MOB-003 | Mobile Location Lookup | ✅ Implemented (via scan/search) | scanner result → locations | `INVENTORY_VIEW` | Multi-location display enforced |
+| MOB-004 | Mobile Stock Count | ✅ Implemented (responsive) | `/inventory/counts` drawer | `INVENTORY_STOCK_COUNT` | Large touch targets for counted qty |
+
+**Phase 2 test coverage:** warehouse/rack/shelf rules, capacity enforcement + override audit, opening stock (manual + CSV preview/commit), insufficient-stock/negative attempts, transfer conservation + concurrency (no oversell), adjustment workflow incl. self-approval block, count lifecycle, reservation idempotency, ledger DB immutability, reconciliation, QR token lookup + revocation + guessing, public field policy, RBAC denials — all in `Phase2EndToEndIntegrationTest` on real PostgreSQL.

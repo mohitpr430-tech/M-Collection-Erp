@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from './auth/AuthContext';
 import { AppLayout } from './components/layout/AppLayout';
 import { Spinner } from './components/ui';
@@ -20,6 +20,20 @@ import { CompanySettingsPage } from './pages/settings/CompanySettingsPage';
 import { SystemSettingsPage } from './pages/settings/SystemSettingsPage';
 import { ProfilePage } from './pages/profile/ProfilePage';
 import { AuditPage } from './pages/audit/AuditPage';
+import { WarehousePage } from './pages/warehouse/WarehousePage';
+import { InventoryListPage } from './pages/inventory/InventoryListPage';
+import { VariantStockPage } from './pages/inventory/VariantStockPage';
+import { LedgerPage } from './pages/inventory/LedgerPage';
+import { OpeningStockPage } from './pages/inventory/OpeningStockPage';
+import { TransferPage } from './pages/inventory/TransferPage';
+import { AdjustmentPage } from './pages/inventory/AdjustmentPage';
+import { StockCountPage } from './pages/inventory/StockCountPage';
+import { AlertsPage } from './pages/inventory/AlertsPage';
+import { ReservationsPage } from './pages/inventory/ReservationsPage';
+import { BarcodePreviewPage } from './pages/barcode/BarcodePreviewPage';
+import { ScannerPage } from './pages/barcode/ScannerPage';
+import { LookupSettingsPage } from './pages/barcode/LookupSettingsPage';
+import { PublicLookupPage } from './pages/public/PublicLookupPage';
 import type { ReactNode } from 'react';
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -28,6 +42,11 @@ function RequireAuth({ children }: { children: ReactNode }) {
   if (loading) return <Spinner label="Checking session" />;
   if (!me) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return <AppLayout>{children}</AppLayout>;
+}
+
+function VariantStockPageWrapper() {
+  const { variantId } = useParams();
+  return <VariantStockPage variantId={variantId ?? ''} />;
 }
 
 function RequirePermission({ permission, children }: { permission: string; children: ReactNode }) {
@@ -82,6 +101,33 @@ export function App() {
       <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
       <Route path="/audit" element={
         <RequireAuth><RequirePermission permission="AUDIT_VIEW"><AuditPage /></RequirePermission></RequireAuth>} />
+      <Route path="/l/:token" element={<PublicLookupPage />} />
+      <Route path="/warehouse" element={
+        <RequireAuth><RequirePermission permission="WAREHOUSE_VIEW"><WarehousePage /></RequirePermission></RequireAuth>} />
+      <Route path="/inventory" element={
+        <RequireAuth><RequirePermission permission="INVENTORY_VIEW"><InventoryListPage /></RequirePermission></RequireAuth>} />
+      <Route path="/inventory/variants/:variantId" element={
+        <RequireAuth><RequirePermission permission="INVENTORY_VIEW"><VariantStockPageWrapper /></RequirePermission></RequireAuth>} />
+      <Route path="/inventory/ledger" element={
+        <RequireAuth><RequirePermission permission="INVENTORY_LEDGER_VIEW"><LedgerPage /></RequirePermission></RequireAuth>} />
+      <Route path="/inventory/opening-stock" element={
+        <RequireAuth><RequirePermission permission="INVENTORY_OPENING_STOCK"><OpeningStockPage /></RequirePermission></RequireAuth>} />
+      <Route path="/inventory/movements" element={
+        <RequireAuth><RequirePermission permission="INVENTORY_MOVEMENT_CREATE"><TransferPage /></RequirePermission></RequireAuth>} />
+      <Route path="/inventory/adjustments" element={
+        <RequireAuth><RequirePermission permission="INVENTORY_ADJUSTMENT_CREATE"><AdjustmentPage /></RequirePermission></RequireAuth>} />
+      <Route path="/inventory/counts" element={
+        <RequireAuth><RequirePermission permission="INVENTORY_STOCK_COUNT"><StockCountPage /></RequirePermission></RequireAuth>} />
+      <Route path="/inventory/alerts" element={
+        <RequireAuth><RequirePermission permission="INVENTORY_VIEW"><AlertsPage /></RequirePermission></RequireAuth>} />
+      <Route path="/inventory/reservations" element={
+        <RequireAuth><RequirePermission permission="INVENTORY_RESERVATION_MANAGE"><ReservationsPage /></RequirePermission></RequireAuth>} />
+      <Route path="/barcode/labels" element={
+        <RequireAuth><RequirePermission permission="BARCODE_VIEW"><BarcodePreviewPage /></RequirePermission></RequireAuth>} />
+      <Route path="/scan" element={
+        <RequireAuth><RequirePermission permission="BARCODE_SCAN"><ScannerPage /></RequirePermission></RequireAuth>} />
+      <Route path="/barcode/settings" element={
+        <RequireAuth><RequirePermission permission="BARCODE_LOOKUP_SETTINGS"><LookupSettingsPage /></RequirePermission></RequireAuth>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

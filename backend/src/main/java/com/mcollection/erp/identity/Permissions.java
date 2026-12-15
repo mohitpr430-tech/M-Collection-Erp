@@ -56,6 +56,29 @@ public final class Permissions {
     public static final String PRICE_UPDATE = "PRICE_UPDATE";
     public static final String PRICE_HISTORY_VIEW = "PRICE_HISTORY_VIEW";
     public static final String COST_VIEW = "COST_VIEW";
+    // WAREHOUSE (Phase 2)
+    public static final String WAREHOUSE_VIEW = "WAREHOUSE_VIEW";
+    public static final String WAREHOUSE_CREATE = "WAREHOUSE_CREATE";
+    public static final String WAREHOUSE_EDIT = "WAREHOUSE_EDIT";
+    public static final String LOCATION_VIEW = "LOCATION_VIEW";
+    public static final String LOCATION_CREATE = "LOCATION_CREATE";
+    public static final String LOCATION_EDIT = "LOCATION_EDIT";
+    public static final String LOCATION_CAPACITY_OVERRIDE = "LOCATION_CAPACITY_OVERRIDE";
+    // INVENTORY (Phase 2)
+    public static final String INVENTORY_VIEW = "INVENTORY_VIEW";
+    public static final String INVENTORY_LEDGER_VIEW = "INVENTORY_LEDGER_VIEW";
+    public static final String INVENTORY_OPENING_STOCK = "INVENTORY_OPENING_STOCK";
+    public static final String INVENTORY_MOVEMENT_CREATE = "INVENTORY_MOVEMENT_CREATE";
+    public static final String INVENTORY_MOVEMENT_REVERSE = "INVENTORY_MOVEMENT_REVERSE";
+    public static final String INVENTORY_ADJUSTMENT_CREATE = "INVENTORY_ADJUSTMENT_CREATE";
+    public static final String INVENTORY_ADJUSTMENT_APPROVE = "INVENTORY_ADJUSTMENT_APPROVE";
+    public static final String INVENTORY_STOCK_COUNT = "INVENTORY_STOCK_COUNT";
+    public static final String INVENTORY_STOCK_COUNT_APPROVE = "INVENTORY_STOCK_COUNT_APPROVE";
+    public static final String INVENTORY_RESERVATION_MANAGE = "INVENTORY_RESERVATION_MANAGE";
+    public static final String INVENTORY_THRESHOLD_EDIT = "INVENTORY_THRESHOLD_EDIT";
+    // BARCODE (Phase 2)
+    public static final String BARCODE_SCAN = "BARCODE_SCAN";
+    public static final String BARCODE_LOOKUP_SETTINGS = "BARCODE_LOOKUP_SETTINGS";
     // AUDIT / SYSTEM / CORE
     public static final String AUDIT_VIEW = "AUDIT_VIEW";
     public static final String SETTINGS_VIEW = "SETTINGS_VIEW";

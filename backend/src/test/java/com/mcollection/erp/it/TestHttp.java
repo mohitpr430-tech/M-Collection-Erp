@@ -40,6 +40,22 @@ public final class TestHttp {
         return request(method, url, token, jsonBody, "application/json");
     }
 
+    /** POST with an Idempotency-Key header (duplicate-submission guard testing). */
+    public static Response post(String url, String token, Object body, String idempotencyKey) {
+        try {
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url));
+            b.header("Content-Type", "application/json");
+            b.header("Accept", "application/json");
+            if (token != null && !token.isBlank()) b.header("Authorization", "Bearer " + token);
+            if (idempotencyKey != null && !idempotencyKey.isBlank()) b.header("Idempotency-Key", idempotencyKey);
+            b = b.method("POST", HttpRequest.BodyPublishers.ofString(MAPPER.writeValueAsString(body), StandardCharsets.UTF_8));
+            HttpResponse<String> res = CLIENT.send(b.build(), HttpResponse.BodyHandlers.ofString());
+            return new Response(res.statusCode(), res.body());
+        } catch (Exception e) {
+            throw new RuntimeException("POST " + url + " failed: " + e.getMessage(), e);
+        }
+    }
+
     public static Response request(String method, String url, String token, String jsonBody, String accept) {
         try {
             HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url));

@@ -50,3 +50,25 @@ Health: `GET /actuator/health` (liveness/readiness probes enabled). Flyway valid
 - Logs: correlation ID on every line and response header — quote it in support.
 - OpenAPI: `/api/v1/api-docs` (UI `/api-docs`) — keep internal; do not expose publicly.
 - Known limitation: password-reset delivery is log-based in Phase 1 (see KNOWN_ISSUES) — configure SMTP before go-live with real users.
+
+---
+
+# Phase 2 operational additions (Warehouse & Inventory)
+
+## New settings an administrator must review at bring-up
+- `barcode_public_lookup` — public QR visibility policy (`showLocation` defaults **off**; enabling exposes warehouse/rack/shelf to anyone with the label — documented trade-off).
+- `inventory_defaults` — `defaultShelvesPerRack` (4), `reservationExpiryDays` (14), `adjustmentSelfApprovalPolicy` (BLOCK).
+- `companies.doc_numbering` — prefixes/padding for `MC-MV-/OS-/ADJ-/CNT-` document numbers.
+
+## Scheduled housekeeping (cron suggestions)
+- `POST /api/v1/…` none required; run monthly as ops SQL:
+  - `DELETE FROM barcode_lookup_access_logs WHERE created_at < now() - interval '90 days';`
+  - `DELETE FROM idempotency_keys WHERE expires_at < now();`
+- Optionally call reservation expiry (`releaseExpired` runs inside reserve/release flows; a nightly sweep is a Phase 3 nicety).
+
+## Backup / recovery additions
+- `stock_ledger` is append-only (DB trigger) and is the authoritative history — restores preserve it; `stock_balances` can be **rebuilt** from the ledger if ever needed (reconcile endpoint verifies equality).
+- Flyway V6/V7 must run before app boot when restoring into a fresh database (same procedure as Phase 1).
+
+## Capacity & concurrency notes
+- Shelf occupancy is computed from balances × packaging rules; the posting engine locks the destination shelf row for capacity-checked operations — no overfill under concurrency (integration-tested).

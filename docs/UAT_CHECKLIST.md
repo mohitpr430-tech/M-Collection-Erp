@@ -43,3 +43,43 @@ Environment: staging via `docker compose up -d --build`, or sandbox quick start.
 - [ ] 375 px viewport: sidebar becomes a drawer; KPI cards stack single-column; tables scroll inside their card; no horizontal page scroll
 - [ ] Tablet 768 px: two-column grids; topbar search visible
 - [ ] Empty database shows the honest empty state with setup instructions — no fabricated KPIs
+
+---
+
+# Phase 2 UAT — Warehouse, Inventory & Barcode
+
+## H. Warehouse setup
+- [ ] WARE-001/002: WH01 — M Collection Main Warehouse seeded; overview loads with location tree
+- [ ] WARE-003/004: create rack R02 with 6 shelves (configurable count) → R02-S01…S06 exist; duplicate rack code rejected
+- [ ] WARE-006: shelf capacity editable; reducing below occupancy demands a reason (manager permission) and is audit-logged
+- [ ] WARE-007/008: clicking a shelf opens its actual stock; occupancy bars reflect real balances
+
+## I. Opening stock & balances
+- [ ] INV-005: manual opening stock posts; balance appears in inventory list; ledger shows OPENING_STOCK row
+- [ ] INV-006: CSV template downloads; preview shows valid/error rows; commit posts only valid rows; error rows reported not silently dropped
+- [ ] Duplicate submission with the same Idempotency-Key is rejected and does not double-post
+
+## J. Movements & adjustments
+- [ ] INV-007/008: shelf transfer moves stock (source −, destination +); partial quantity allowed; insufficient stock → clear validation error; capacity overfill → error with override path for authorized manager
+- [ ] Reversal posts compensating ledger rows; original marked REVERSED; history never edited
+- [ ] INV-009/010: adjustment created → submitted → self-approval blocked → manager approves → post changes stock with before/after recorded
+
+## K. Counts, alerts, reservations
+- [ ] INV-011/012: count session snapshots system qty; saving counted values does NOT change stock; approve+post applies variances as STOCK_COUNT_VARIANCE
+- [ ] INV-013: thresholds editable; low-stock alert appears when available falls below min
+- [ ] INV-014: reserve reduces availability (not on-hand); same order reference returns the same reservation; release restores
+
+## L. Barcode, QR & mobile
+- [ ] BAR-001/002: Code 128 and QR labels render; QR contains HTTPS lookup URL with opaque token
+- [ ] BAR-005: scan a printed QR with Google Lens on a real phone → lookup page opens with product + availability; location hidden unless enabled in BAR-006
+- [ ] Same QR still resolves correct location after stock is moved (no location baked into the code)
+- [ ] BAR-006: enabling public location shows the trade-off warning; audit entry recorded
+- [ ] BAR-003: Android Chrome camera scan works; permission-denied and unsupported-browser fall back to manual entry
+- [ ] Multi-shelf variant shows ALL locations with per-location quantities (MOB-003)
+- [ ] MOB-004: stock count entry usable on a phone (large touch targets)
+
+## M. Data integrity & security
+- [ ] `UPDATE stock_ledger …` in SQL fails (append-only trigger)
+- [ ] Reconciliation screen (`/inventory` ledger holder) reports no drift after UAT activity
+- [ ] Public lookup response never contains cost, margin, supplier, or customer fields
+- [ ] Warehouse user cannot approve adjustments or post approved ones (server-side 403)

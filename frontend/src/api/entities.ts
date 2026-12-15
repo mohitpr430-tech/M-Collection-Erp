@@ -65,7 +65,7 @@ export interface ImportJobView {
 }
 export interface BarcodeView {
   id: string; variantId: string; code: string; symbology: string; primary: boolean; active: boolean;
-  generatedAt: string; retiredAt?: string;
+  generatedAt: string; retiredAt?: string; lookupUrl?: string;
 }
 export interface AuditView {
   id: string; actorUsername: string; action: string; entityType: string; entityId?: string;
@@ -213,4 +213,141 @@ export const auditApi = {
 
 export const dashboardApi = {
   stats: () => get<DashboardStats>('/dashboard'),
+};
+
+/* ======================================================== Phase 2: warehouse */
+export interface WarehouseView { id: string; code: string; name: string; addressLine1?: string; city?: string; state?: string; status: string; version: number }
+export interface LocationView {
+  id: string; warehouseId: string; parentId?: string; code: string; name: string;
+  locationType: 'WAREHOUSE' | 'ZONE' | 'RACK' | 'SHELF' | 'BIN'; status: 'ACTIVE' | 'BLOCKED' | 'MAINTENANCE';
+  capacityQty?: string; capacityUnit: string; sortOrder: number; notes?: string; version: number;
+}
+export interface CapacityView {
+  locationId: string; code: string; name: string; capacityQty?: string; capacityUnit: string;
+  occupiedUnits: string; availableUnits?: string; rules: { packaging: string; unitsPerItem: string }[];
+}
+
+export const warehousesApi = {
+  list: () => get<WarehouseView[]>('/warehouses'),
+  create: (body: { code: string; name: string; addressLine1?: string; city?: string; state?: string }) => post<WarehouseView>('/warehouses', body),
+  locations: (warehouseId: string) => get<LocationView[]>(`/warehouses/${warehouseId}/locations`),
+  racks: (warehouseId: string) => get<LocationView[]>(`/warehouses/${warehouseId}/racks`),
+  createRack: (body: { warehouseId: string; parentZoneId?: string; code: string; name?: string; shelfCount?: number; defaultShelfCapacity?: string; notes?: string }) =>
+    post<LocationView[]>('/racks', body),
+  shelves: (rackId: string) => get<LocationView[]>(`/racks/${rackId}/shelves`),
+  updateShelf: (id: string, body: { capacityQty?: string; capacityUnit?: string; status?: string; notes?: string; overrideReason?: string }, version?: number) =>
+    put<LocationView>(`/shelves/${id}${version != null ? `?v=${version}` : ''}`, body),
+  updateLocation: (id: string, body: { name?: string; status?: string; notes?: string }, version?: number) =>
+    put<LocationView>(`/locations/${id}${version != null ? `?v=${version}` : ''}`, body),
+  capacity: (locationId: string) => get<CapacityView>(`/locations/${locationId}/capacity`),
+  locationStock: (locationId: string, page = 0, size = 50) =>
+    get<{ content: Record<string, unknown>[]; totalElements: number }>(`/locations/${locationId}/stock?page=${page}&size=${size}`),
+};
+
+/* ======================================================== Phase 2: inventory */
+export interface InventoryRow {
+  balance_id: string; variant_id: string; sku: string; size_system?: string; size_value?: string; color_name?: string;
+  packaging?: string; origin?: string; product_name: string; product_code: string; product_type: string;
+  warehouse_code: string; location_code: string; location_name: string; stock_status: string;
+  on_hand_qty: string; reserved_qty: string; available_qty: string; min_qty?: string; reorder_qty?: string; version: number;
+}
+export interface LedgerRow {
+  id: string; movement_no?: string; sku: string; product_name: string; warehouse_code: string;
+  from_location_code?: string; to_location_code?: string; stock_status: string; quantity_delta: string;
+  movement_type: string; reference_no?: string; reason?: string; user_email?: string; created_at: string;
+}
+export interface MovementRow {
+  id: string; movement_no: string; movement_type: string; status: string; warehouse_code: string;
+  from_location_code?: string; to_location_code?: string; sku: string; product_name: string;
+  stock_status: string; quantity: string; reason?: string; reference_no?: string; reversal_of?: string;
+  posted_by_email?: string; posted_at: string;
+}
+export interface AdjustmentView {
+  id: string; adjustmentNo: string; warehouseId: string; status: string; reasonCode: string; reasonNote: string;
+  requiresApproval: boolean; createdBy: string; submittedAt?: string; approvedAt?: string; rejectionReason?: string;
+  lines: { variantId: string; locationId: string; stockStatus: string; currentQty: string; newQty: string; deltaQty: string }[];
+  version: number;
+}
+export interface CountView {
+  id: string; countNo: string; warehouseId: string; locationId?: string; scope: string; status: string; note?: string;
+  createdBy: string; submittedAt?: string; approvedAt?: string; version: number;
+  lines: { id: string; variantId: string; locationId: string; stockStatus: string; systemQty: string; countedQty?: string; varianceQty?: string }[];
+}
+export interface ReservationView {
+  id: string; variantId: string; warehouseId: string; locationId: string; quantity: string;
+  source: string; referenceOrderId: string; status: string; expiresAt: string;
+}
+export interface LookupSettingsView { showAvailability: boolean; showLocation: boolean; showProductImage: boolean; allowCodeLookup: boolean }
+
+const qs = (params: Record<string, string | number | undefined>) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : '';
+};
+
+export const inventoryApi = {
+  search: (params: Record<string, string | number | undefined>) => get<Page<InventoryRow>>(`/inventory${qs(params)}`),
+  variantStock: (variantId: string) => get<{
+    onHand: string; available: string; reserved: string; damaged: string; quarantined: string; blocked: string;
+    locations: { location_code: string; location_name: string; warehouse_code: string; stock_status: string; on_hand_qty: string; reserved_qty: string; available_qty: string }[];
+  }>(`/inventory/variants/${variantId}`),
+  ledger: (params: Record<string, string | number | undefined>) => get<Page<LedgerRow>>(`/inventory/ledger${qs(params)}`),
+  summary: () => get<{ sellableOnHand: string; reserved: string; available: string; damaged: string; quarantined: string; activeReservations: number; movementsToday: number }>('/inventory/summary'),
+  alerts: () => get<{ variant_id: string; sku: string; product_name: string; size_value?: string; available_qty: string; min_qty: string; reorder_qty: string; alert: string }[]>('/inventory/alerts'),
+  reconcile: () => get<Record<string, unknown>[]>('/inventory/reconcile'),
+  setThresholds: (variantId: string, body: { minQty?: string; reorderQty?: string; preferredLocationId?: string }) =>
+    put<unknown>(`/inventory/variants/${variantId}/thresholds`, body),
+};
+
+export const openingStockApi = {
+  post: (body: { warehouseId: string; referenceNo?: string; reason: string; lines: { variantId: string; locationId: string; stockStatus?: string; quantity: string; referenceNo?: string }[] }, idemKey?: string) =>
+    post<{ postedLines: number }>('/inventory/opening-stock', body, idemKey ? { 'Idempotency-Key': idemKey } : undefined),
+  importPreview: (csv: string, fileName: string) => post<{ jobId: string; totalRows: number; validRows: number; errorRows: number; errorSummary?: string }>(`/inventory/opening-stock/import?fileName=${encodeURIComponent(fileName)}`, csv),
+  importCommit: (jobId: string) => post<{ committedRows: number }>(`/inventory/opening-stock/import/${jobId}/commit`),
+  job: (jobId: string) => get<{ status: string; totalRows: number; validRows: number; errorRows: number; errorSummary: string }>(`/inventory/opening-stock/import/${jobId}`),
+  templateUrl: '/api/v1/inventory/opening-stock/template',
+};
+
+export const movementsApi = {
+  transfer: (body: { warehouseId: string; fromLocationId: string; toLocationId: string; variantId: string; stockStatus?: string; quantity: string; referenceNo?: string; reason?: string; capacityOverrideReason?: string }, idemKey?: string) =>
+    post<{ movementNo: string }>('/inventory/movements', body, idemKey ? { 'Idempotency-Key': idemKey } : undefined),
+  list: (params: Record<string, string | number | undefined>) => get<Page<MovementRow>>(`/inventory/movements${qs(params)}`),
+  reverse: (id: string, reason: string) => post<{ reversalMovementNo: string }>(`/inventory/movements/${id}/reverse`, { reason }),
+};
+
+export const adjustmentsApi = {
+  list: (status?: string) => get<Page<AdjustmentView>>(`/inventory/adjustments${qs({ status })}`),
+  get: (id: string) => get<AdjustmentView>(`/inventory/adjustments/${id}`),
+  create: (body: { warehouseId: string; reasonCode: string; reasonNote: string; lines: { variantId: string; locationId: string; stockStatus?: string; newQty: string }[] }) => post<AdjustmentView>('/inventory/adjustments', body),
+  submit: (id: string) => post<AdjustmentView>(`/inventory/adjustments/${id}/submit`),
+  approve: (id: string) => post<AdjustmentView>(`/inventory/adjustments/${id}/approve`),
+  reject: (id: string, reason: string) => post<AdjustmentView>(`/inventory/adjustments/${id}/reject`, { reason }),
+  post: (id: string) => post<AdjustmentView>(`/inventory/adjustments/${id}/post`),
+};
+
+export const countsApi = {
+  list: (status?: string) => get<Page<CountView>>(`/stock-counts${qs({ status })}`),
+  get: (id: string) => get<CountView>(`/stock-counts/${id}`),
+  create: (body: { warehouseId: string; locationId?: string; scope: string; variantIds?: string[]; note?: string }) => post<CountView>('/stock-counts', body),
+  entry: (id: string, body: { variantId: string; locationId: string; stockStatus?: string; countedQty: string }) =>
+    post<{ systemQty: string; countedQty: string; varianceQty: string }>(`/stock-counts/${id}/entries`, body),
+  submit: (id: string) => post<CountView>(`/stock-counts/${id}/submit`),
+  approve: (id: string) => post<CountView>(`/stock-counts/${id}/approve`),
+  post: (id: string) => post<CountView>(`/stock-counts/${id}/post`),
+};
+
+export const reservationsApi = {
+  list: (status?: string) => get<Page<ReservationView>>(`/inventory/reservations${qs({ status })}`),
+  reserve: (body: { variantId: string; warehouseId: string; locationId?: string; quantity: string; source?: string; referenceOrderId?: string; expiryDays?: number }) =>
+    post<ReservationView>('/inventory/reservations', body),
+  release: (id: string, reason?: string) => post<ReservationView>(`/inventory/reservations/${id}/release`, { reason }),
+};
+
+export const barcodeExtApi = {
+  lookupSettings: () => get<LookupSettingsView>('/barcode/lookup-settings'),
+  updateLookupSettings: (body: LookupSettingsView) => put<LookupSettingsView>('/barcode/lookup-settings', body),
+  regenerateToken: (entryId: string) => post<{ lookupUrl: string }>(`/barcode/${entryId}/regenerate-lookup-token`),
+  lookupLocations: (code: string) => get<{ locations: { location_code: string; location_name: string; warehouse_code: string; available_qty: string }[] }>(`/barcode/lookup/${code}/locations`),
+  publicTokenLookup: (token: string) => fetch(`/api/v1/public/lookup/token/${token}`).then((r) => r.ok ? r.json() : r.json().then((j) => Promise.reject(new Error(j.message || 'Lookup failed')))),
 };

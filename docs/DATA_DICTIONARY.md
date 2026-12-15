@@ -84,3 +84,51 @@ erDiagram
     products ||--o{ product_media : images
     users ||--o{ audit_logs : "actor (append-only)"
 ```
+
+---
+
+# Phase 2 — Warehouse & Inventory (V6–V7)
+
+Conventions unchanged: UUID PKs, `TIMESTAMPTZ`, numeric quantities `numeric(14,2)` (footwear sold in whole PAIRs — UI validates integers; fractional units reserved for future UOM definitions), optimistic `version` on editable aggregates.
+
+## Warehouse
+
+| Table | Purpose | Key columns & constraints |
+| --- | --- | --- |
+| `warehouses` | Physical warehouses (seeded WH01) | (company, upper(code)) unique; `status ACTIVE/INACTIVE` |
+| `warehouse_locations` | Hierarchy WAREHOUSE→ZONE→RACK→SHELF→BIN | (warehouse, upper(code)) unique; `location_type` CHECK; `capacity_qty` only on SHELF/BIN (`ck_loc_capacity_by_type`); parent-type consistency `ck_loc_type_parent`; **location is never a property of variants/SKU** |
+| `location_capacity_rules` | Pair-equivalents consumed per unit | (location, packaging) unique; FALLBACK: explicit BOX/WITHOUT_BOX → DEFAULT → 1.0; seeded BOX=1.5, WITHOUT_BOX=1.0 |
+| `doc_sequences` | Document numbers | PK pattern_key; atomic `INSERT … ON CONFLICT DO UPDATE … RETURNING` |
+
+## Inventory engine
+
+| Table | Purpose | Key columns & constraints |
+| --- | --- | --- |
+| `stock_balances` | Balance projection per (variant, location, stock_status) | unique (variant, location, status); `on_hand_qty ≥ 0`, `reserved_qty ≥ 0` and ≤ on_hand (DB CHECK); SELLABLE rows only carry reservations; **written only by StockPostingService** |
+| `stock_ledger` | Authoritative immutable movement history | `quantity_delta ≠ 0`; **trigger blocks UPDATE/DELETE** (same discipline as audit_logs); Σ(delta) per (variant, location, status) must equal the balance (reconcile endpoint) |
+| `inventory_movements` | Posted movement documents | (company, movement_no) unique (`MC-MV-`/`MC-OS-` prefixes); `reversal_of` self-reference; import_job link for bulk opening stock |
+| `inventory_adjustments` (+lines) | Approval workflow corrections | status DRAFT→SUBMITTED→APPROVED→POSTED/REJECTED; lines keep before/after/delta (CHECK delta = new − current); self-approval policy from settings |
+| `stock_count_sessions` (+lines) | Physical counts | system-qty snapshot at creation; saving a count never touches inventory; posting an APPROVED session creates STOCK_COUNT_VARIANCE movements |
+| `inventory_reservations` | Reservation foundation | active-unique (company, source, reference_order_id) — idempotency; `location_id` records where the hold sits; never reduces on-hand |
+| `stock_thresholds` | Low-stock/reorder config | variant unique; min/reorder quantities; alerts only (POs = Phase 3) |
+| `barcode_lookup_tokens` | Opaque revocable QR lookup tokens | token_hash (SHA-256) unique; token_raw stored for label re-rendering; ACTIVE/REVOKED |
+| `barcode_lookup_access_logs` | Public-lookup abuse trail | token hash + outcome (FOUND/NOT_FOUND/REVOKED/RATE_LIMITED) + IP/UA; ops retention (recommended 90 days) |
+
+## Phase 2 ERD additions (mermaid)
+
+```mermaid
+erDiagram
+    warehouses ||--o{ warehouse_locations : "tree root"
+    warehouse_locations ||--o{ warehouse_locations : parent
+    warehouse_locations ||--o{ location_capacity_rules : "consumption"
+    warehouses ||--o{ stock_balances : "per-warehouse"
+    warehouse_locations ||--o{ stock_balances : "per-location"
+    product_variants ||--o{ stock_balances : "per-variant+status"
+    product_variants ||--o{ stock_ledger : "every movement"
+    inventory_movements ||--o{ stock_ledger : "documents"
+    inventory_movements ||--o{ inventory_adjustments : "posted by"
+    stock_count_sessions ||--o{ stock_count_lines : lines
+    product_variants ||--o{ inventory_reservations : "availability holds"
+    product_variants ||--o{ stock_thresholds : thresholds
+    barcode_registry ||--o{ barcode_lookup_tokens : "QR tokens"
+```

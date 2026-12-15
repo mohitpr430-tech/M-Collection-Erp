@@ -70,12 +70,13 @@ export function get<T>(path: string): Promise<T> {
   return apiFetch<T>(path);
 }
 
-export function post<T>(path: string, body?: unknown): Promise<T> {
-  return apiFetch<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+/** Extra headers (e.g. Idempotency-Key) ride along on mutating calls. */
+export function post<T>(path: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<T> {
+  return apiFetch<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body), headers: extraHeaders });
 }
 
-export function put<T>(path: string, body?: unknown): Promise<T> {
-  return apiFetch<T>(path, { method: 'PUT', body: body === undefined ? undefined : JSON.stringify(body) });
+export function put<T>(path: string, body?: unknown, extraHeaders?: Record<string, string>): Promise<T> {
+  return apiFetch<T>(path, { method: 'PUT', body: body === undefined ? undefined : JSON.stringify(body), headers: extraHeaders });
 }
 
 export function del<T>(path: string): Promise<T> {
@@ -84,4 +85,10 @@ export function del<T>(path: string): Promise<T> {
 
 export async function download(path: string): Promise<Blob> {
   return apiFetch<Blob>(path);
+}
+
+/** Load an authenticated image (bearer-protected) as an object URL for <img src>. */
+export async function authedImageUrl(path: string): Promise<string> {
+  const blob = await apiFetch<Blob>(path);
+  return URL.createObjectURL(blob);
 }

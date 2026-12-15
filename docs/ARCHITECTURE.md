@@ -12,7 +12,10 @@ com.mcollection.erp
 ├── identity/        auth, user, role, session, security (Permissions, filters)
 ├── company/         Company configuration
 ├── catalog/         category (tree), brand, attribute (dynamic engine)
-└── product/         product, variant(+matrix), sku, barcode, media,
+├── warehouse/       warehouses, location tree, racks/shelves, capacity rules (Phase 2)
+├── inventory/       stock_balances, stock_ledger (immutable), posting engine,
+│                    movements, opening stock, adjustments, counts, reservations (Phase 2)
+└── product/         product, variant(+matrix), sku, barcode(+lookup tokens, public policy), media,
                      pricing (price history / cost state), importexport, settings
 ```
 
@@ -61,6 +64,14 @@ Entity highlights:
 | 012 | Company scoping: `company_id` on business masters, users assigned to the seeded company | Multi-entity growth without redesign; single entity seeded. |
 | 013 | Media = storage abstraction + local filesystem now | S3-compatible backend drops in behind `StorageService`. |
 | 014 | Required-attribute enforcement level-aware | Product creation enforces PRODUCT-level required attributes; size/colour belong to variants. |
+| 015 | Location = tree on `warehouse_locations`, never on variants/SKU | Rack/shelf changes never touch product identity; codes unique per warehouse; capacity is data. |
+| 016 | Balances keyed (variant, location, stock_status); available = on_hand − reserved | Non-SELLABLE rows (DAMAGED/QUARANTINED/BLOCKED) never count as sellable; whole PAIRs for footwear. |
+| 017 | Ledger authoritative, balances are projections | One transaction: lock balance rows in deterministic order → validate → atomic upsert → append trigger-immutable ledger rows → movement doc + audit. |
+| 018 | Documents (`MC-MV-/OS-/ADJ-/CNT-`) from `doc_sequences` | Atomic INSERT … ON CONFLICT DO UPDATE … RETURNING; prefixes configurable via companies.doc_numbering. |
+| 019 | Capacity in pair-equivalents with per-packaging consumption rules | BOX=1.5 / WITHOUT_BOX=1.0 seeded; overfill → 422; override needs LOCATION_CAPACITY_OVERRIDE + reason (audited); destination shelf row-lock serializes concurrent fills. |
+| 020 | QR lookup URLs embed opaque revocable tokens (SHA-256-hashed for lookup/logs) | Non-sequential, hard to guess; regeneration revokes old labels' QR; token_raw stored only to re-render labels. |
+| 021 | Public lookup field visibility is a settings policy | Availability on, location OFF by default (explicit owner opt-in, trade-off documented in UI); never cost/margin/customer/supplier. |
+| 022 | Reservations reduce availability, never on-hand | Idempotent per (source, reference_order_id) via active-partial-unique index; expiry metadata + release/expiry workflows. |
 
 ## 6. Testing strategy
 

@@ -16,3 +16,16 @@ Severity: 🔴 critical · 🟠 high · 🟡 medium · ⚪ low
 **Closed during this phase** (caught by the E2E suite, fixed, regression-tested): Jackson 3 primitive-default deserialization; Boot 4 split Flyway starter; Bouncy Castle for Argon2id; inet→varchar IP columns; missing `created_at` on event/ledger tables; jsonb↔String mappings; JPQL nullable-param typing on PostgreSQL; `sku_sequences.version`; company-context assignment on bootstrap/user creation; transactional audit propagation in import/export; SKU size-code rule (`FREE SIZE`→`FREE`); audit `Map.of` null NPEs; `variant_cost_state` PK mapping; test-harness concurrent-SKU array-binding check (replaced with platform-independent SQL duplicate check, verified under 6-thread race); PNG-endpoint Accept negotiation (406 handler + binary test client, K-01).
 
 No 🔴 critical or 🟠 high defects are open. This list deliberately does **not** claim zero bugs.
+
+---
+
+# Phase 2 additions (at delivery)
+
+| # | Sev | Area | Issue | Status / workaround | Target |
+| --- | --- | --- | --- | --- | --- |
+| K-09 | 🟡 | Mobile | Google Lens QR workflow not verified on physical devices in the delivery sandbox (no camera). Server side fully integration-tested (token URLs, policy, revocation). | Execute the Lens device steps in `docs/UAT_CHECKLIST.md` §L on Android Chrome / iOS Safari | UAT sign-off |
+| K-10 | 🟡 | Scanner | In-app camera scanner relies on the native `BarcodeDetector` API (Chrome/Android ok; iOS Safari support varies) | Manual barcode entry + search fallback always available; no third-party decoder added | Phase 3 (optional dependency decision) |
+| K-11 | ⚪ | Ops | `barcode_lookup_access_logs` retention is manual SQL (90-day suggestion in DEPLOYMENT.md); reservation expiry sweep exists but is not scheduled | Ops cron or Phase 3 scheduler | Phase 3 |
+| K-12 | 🟡 | Infra | Docker bring-up still pending (K-02 carried forward) — Phase 2 migrations V6/V7 verified via Flyway on portable PG 17.12 and in CI-shaped Testcontainers path | `docker compose up -d --build` on a Docker host before staging UAT | Staging |
+
+**Closed during Phase 2** (caught by the new E2E suite, fixed, regression-tested): see `PHASE2_COMPLETION_REPORT.md` §2 — 11 items including the ledger sign-attribution model, idempotency-claim transaction placement, reservation schema mismatch, and search/ledger/alerts query defects.

@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Package, FolderTree, Tags, Shapes, Upload, Users, ShieldCheck,
   Building2, Settings, History, Bell, Search, LogOut, UserCircle,
+  Warehouse, Boxes, ScanBarcode,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { authApi } from '../../api/auth';
@@ -24,6 +25,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
     { to: '/brands', label: 'Brands', icon: <Tags size={17} />, permission: 'BRAND_VIEW' },
     { to: '/attributes', label: 'Attributes', icon: <Shapes size={17} />, permission: 'ATTRIBUTE_VIEW' },
     { to: '/import-export', label: 'Import / Export', icon: <Upload size={17} />, permission: 'IMPORT_JOB_VIEW' },
+    { to: '/warehouse', label: 'Warehouse', icon: <Warehouse size={17} />, permission: 'WAREHOUSE_VIEW' },
+    { to: '/inventory', label: 'Inventory', icon: <Boxes size={17} />, permission: 'INVENTORY_VIEW' },
+    { to: '/scan', label: 'Scanner', icon: <ScanBarcode size={17} />, permission: 'BARCODE_SCAN' },
     { to: '/users', label: 'Users', icon: <Users size={17} />, permission: 'USER_VIEW' },
     { to: '/roles', label: 'Roles', icon: <ShieldCheck size={17} />, permission: 'ROLE_VIEW' },
     { to: '/audit', label: 'Audit Log', icon: <History size={17} />, permission: 'AUDIT_VIEW' },
