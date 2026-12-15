@@ -108,6 +108,25 @@ public final class Permissions {
     // PAYABLE / COSTING (Phase 3)
     public static final String SUPPLIER_BALANCE_VIEW = "SUPPLIER_BALANCE_VIEW";
     public static final String PURCHASE_COST_VIEW = "PURCHASE_COST_VIEW";
+    // POS (Phase 4)
+    public static final String POS_ACCESS = "POS_ACCESS";
+    public static final String POS_CREATE_SALE = "POS_CREATE_SALE";
+    public static final String POS_HOLD_SALE = "POS_HOLD_SALE";
+    public static final String POS_RESUME_SALE = "POS_RESUME_SALE";
+    public static final String POS_APPLY_DISCOUNT = "POS_APPLY_DISCOUNT";
+    public static final String POS_APPROVE_DISCOUNT = "POS_APPROVE_DISCOUNT";
+    public static final String POS_PROCESS_PAYMENT = "POS_PROCESS_PAYMENT";
+    public static final String POS_VERIFY_UPI = "POS_VERIFY_UPI";
+    public static final String POS_CANCEL_SALE = "POS_CANCEL_SALE";
+    public static final String POS_REPRINT_INVOICE = "POS_REPRINT_INVOICE";
+    public static final String POS_CREATE_RETURN = "POS_CREATE_RETURN";
+    public static final String POS_APPROVE_RETURN = "POS_APPROVE_RETURN";
+    public static final String POS_PROCESS_REFUND = "POS_PROCESS_REFUND";
+    public static final String POS_OPEN_SHIFT = "POS_OPEN_SHIFT";
+    public static final String POS_CLOSE_SHIFT = "POS_CLOSE_SHIFT";
+    public static final String POS_VIEW_SALES_REPORT = "POS_VIEW_SALES_REPORT";
+    public static final String POS_VIEW_CASHIER_REPORT = "POS_VIEW_CASHIER_REPORT";
+    public static final String POS_MANAGE_SETTINGS = "POS_MANAGE_SETTINGS";
     // AUDIT / SYSTEM / CORE
     public static final String AUDIT_VIEW = "AUDIT_VIEW";
     public static final String SETTINGS_VIEW = "SETTINGS_VIEW";

@@ -1,0 +1,328 @@
+package com.mcollection.erp.sales;
+
+import com.mcollection.erp.audit.AuditService;
+import com.mcollection.erp.company.CompanyRepository;
+import com.mcollection.erp.identity.Permissions;
+import com.mcollection.erp.identity.security.SecurityUtils;
+import com.mcollection.erp.inventory.DocNumberService;
+import com.mcollection.erp.inventory.IdempotencyService;
+import com.mcollection.erp.inventory.StockPostingService;
+import com.mcollection.erp.pos.PosCart;
+import com.mcollection.erp.pos.PosCartRepository;
+import com.mcollection.erp.pos.PosCartService;
+import com.mcollection.erp.pos.PosDtos;
+import com.mcollection.erp.pos.PosQueryService;
+import com.mcollection.erp.pos.PosSettings;
+import com.mcollection.erp.pos.TaxMath;
+import com.mcollection.erp.shared.api.ApiExceptions;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * POS checkout — the money-critical path. ONE transaction per checkout and
+ * ALL state is method-local (the service is a singleton; concurrent checkouts
+ * must never share state):
+ *
+ *   idempotency claim → cart lock → server-side re-pricing → tax math →
+ *   payment validation → invoice number → stock validation + deduction
+ *   (ISSUE movements per pick location) → persist sale/items/payments →
+ *   cart CONVERTED → audit.
+ *
+ * Policy (PAYMENT-FLOW.md): the invoice is issued and stock moves exactly once
+ * at checkout; CASH counts collected immediately, UPI/CARD stay PENDING until
+ * verified by authorized staff; the sale is PAID only when collected ≥ total.
+ */
+@Service
+public class CheckoutService {
+
+    private final PosCartRepository carts;
+    private final PosCartService cartService;
+    private final PosQueryService queries;
+    private final SaleRepository sales;
+    private final SaleItemRepository items;
+    private final SalePaymentRepository payments;
+    private final StockPostingService stock;
+    private final CompanyRepository companies;
+    private final DocNumberService docNumbers;
+    private final IdempotencyService idempotency;
+    private final AuditService audit;
+    private final JdbcTemplate jdbc;
+
+    public CheckoutService(PosCartRepository carts, PosCartService cartService, PosQueryService queries,
+                           SaleRepository sales, SaleItemRepository items, SalePaymentRepository payments,
+                           StockPostingService stock, CompanyRepository companies,
+                           DocNumberService docNumbers, IdempotencyService idempotency,
+                           AuditService audit, JdbcTemplate jdbc) {
+        this.carts = carts;
+        this.cartService = cartService;
+        this.queries = queries;
+        this.sales = sales;
+        this.items = items;
+        this.payments = payments;
+        this.stock = stock;
+        this.companies = companies;
+        this.docNumbers = docNumbers;
+        this.idempotency = idempotency;
+        this.audit = audit;
+        this.jdbc = jdbc;
+    }
+
+    /** Fully computed, validated checkout plan (method-local — no shared state). */
+    private record PlannedItem(SaleItem entity, UUID variantId, BigDecimal qty) {}
+    private record PlannedPayment(SalePayment entity) {}
+
+    @Transactional
+    public PosDtos.CheckoutResponse checkout(PosDtos.CheckoutRequest req, String idemKey) {
+        if (req.cartId() == null) {
+            throw new ApiExceptions.ValidationException("cartId is required");
+        }
+        idempotency.claim("POS_CHECKOUT", req.cartId() + "|" + (idemKey == null ? "" : idemKey));
+        UUID companyId = companies.requirePrimary().getId();
+        var actor = SecurityUtils.requireUser();
+        SecurityUtils.requirePermission(Permissions.POS_CREATE_SALE);
+
+        PosCart cart = carts.lockById(req.cartId())
+                .orElseThrow(() -> new ApiExceptions.NotFoundException("Cart not found"));
+        if (!cart.getCompanyId().equals(companyId)) {
+            throw new ApiExceptions.NotFoundException("Cart not found");
+        }
+        if (!PosCart.ST_ACTIVE.equals(cart.getStatus())) {
+            throw new ApiExceptions.ConflictException(
+                    "Cart is " + cart.getStatus() + " — already checked out, held or cancelled");
+        }
+        if (cart.getItems() == null || cart.getItems().isBlank() || "[]".equals(cart.getItems())) {
+            throw new ApiExceptions.ValidationException("Cart is empty");
+        }
+        PosSettings cfg = queries.requireSettings(companyId);
+        List<PosDtos.CartItemRequest> lines = cartService.parseItemsForCheckout(cart.getItems());
+
+        boolean interState = cfg.isGstEnabled()
+                && cfg.getSellerState() != null && !cfg.getSellerState().isBlank()
+                && cart.getCustomerState() != null && !cart.getCustomerState().isBlank()
+                && !cfg.getSellerState().equalsIgnoreCase(cart.getCustomerState());
+
+        BigDecimal subtotal = BigDecimal.ZERO;
+        BigDecimal itemDiscountTotal = BigDecimal.ZERO;
+        BigDecimal taxableTotal = BigDecimal.ZERO;
+        BigDecimal cgstTotal = BigDecimal.ZERO;
+        BigDecimal sgstTotal = BigDecimal.ZERO;
+        BigDecimal igstTotal = BigDecimal.ZERO;
+        List<PlannedItem> plannedItems = new ArrayList<>();
+
+        int lineNo = 1;
+        for (PosDtos.CartItemRequest line : lines) {
+            Map<String, Object> head = queries.variantHead(line.variantId());
+            BigDecimal master = (BigDecimal) head.get("selling_price");
+            BigDecimal unitPrice = line.unitPrice() != null ? line.unitPrice() : master;
+            BigDecimal disc = line.discountPercent() == null ? BigDecimal.ZERO : line.discountPercent();
+            BigDecimal gross = unitPrice.multiply(line.qty()).setScale(4, java.math.RoundingMode.HALF_UP);
+            BigDecimal discountAmount = gross.multiply(disc)
+                    .divide(new BigDecimal("100"), 4, java.math.RoundingMode.HALF_UP);
+            BigDecimal effective = gross.subtract(discountAmount);
+            BigDecimal rate = line.taxRatePercent() != null ? line.taxRatePercent() : cfg.getDefaultGstRatePercent();
+            TaxMath.LineTax tax = TaxMath.lineTax(cfg.isGstEnabled(), cfg.isPricesTaxInclusive(),
+                    interState, effective, rate);
+
+            SaleItem entity = new SaleItem();
+            entity.setLineNo(lineNo++);
+            entity.setVariantId(line.variantId());
+            entity.setSku((String) head.get("sku"));
+            entity.setProductName((String) head.get("product_name"));
+            entity.setSizeValue((String) head.get("size_value"));
+            entity.setColorName((String) head.get("color_name"));
+            entity.setHsn(line.hsn());
+            entity.setQty(line.qty());
+            entity.setUnitPrice(unitPrice);
+            entity.setPriceOverridden(line.unitPrice() != null && unitPrice.compareTo(master) != 0);
+            entity.setDiscountPercent(disc);
+            entity.setDiscountAmount(discountAmount);
+            entity.setTaxRatePercent(cfg.isGstEnabled() ? rate : BigDecimal.ZERO);
+            entity.setTaxableValue(tax.taxable());
+            entity.setCgst(tax.cgst());
+            entity.setSgst(tax.sgst());
+            entity.setIgst(tax.igst());
+            entity.setLineTotal(tax.lineTotal());
+            if (line.discountApprovedBy() != null && !line.discountApprovedBy().isBlank()) {
+                entity.setDiscountApprovedBy(UUID.fromString(line.discountApprovedBy()));
+            }
+            plannedItems.add(new PlannedItem(entity, line.variantId(), line.qty()));
+
+            subtotal = subtotal.add(gross);
+            itemDiscountTotal = itemDiscountTotal.add(discountAmount);
+            taxableTotal = taxableTotal.add(tax.taxable());
+            cgstTotal = cgstTotal.add(tax.cgst());
+            sgstTotal = sgstTotal.add(tax.sgst());
+            igstTotal = igstTotal.add(tax.igst());
+        }
+
+        BigDecimal taxTotal = cgstTotal.add(sgstTotal).add(igstTotal);
+        BigDecimal grandTotal = TaxMath.grandTotal(taxableTotal.add(taxTotal), cart.getInvoiceDiscountAmount());
+
+        // ---- payment validation: Σ applied == grand total; CASH collected, UPI/CARD PENDING ----
+        if (req.payments() == null || req.payments().isEmpty()) {
+            throw new ApiExceptions.ValidationException("At least one payment is required");
+        }
+        BigDecimal appliedTotal = BigDecimal.ZERO;
+        BigDecimal cashApplied = BigDecimal.ZERO;
+        BigDecimal cashTendered = BigDecimal.ZERO;
+        List<PlannedPayment> plannedPayments = new ArrayList<>();
+        for (PosDtos.PaymentRequest p : req.payments()) {
+            if (p.method() == null
+                    || !List.of(SalePayment.M_CASH, SalePayment.M_UPI, SalePayment.M_CARD).contains(p.method())) {
+                throw new ApiExceptions.ValidationException("Payment method must be CASH, UPI or CARD");
+            }
+            if (p.amount() == null || p.amount().signum() <= 0) {
+                throw new ApiExceptions.ValidationException("Payment amounts must be positive");
+            }
+            SalePayment row = new SalePayment();
+            row.setMethod(p.method());
+            row.setAmount(p.amount());
+            row.setCreatedBy(actor.userId());
+            if (SalePayment.M_CASH.equals(p.method())) {
+                row.setStatus(SalePayment.ST_PAID); // cash is collected at the counter
+                if (p.tenderedAmount() != null) {
+                    if (p.tenderedAmount().compareTo(p.amount()) < 0) {
+                        throw new ApiExceptions.ValidationException(
+                                "Cash tendered cannot be less than the applied amount");
+                    }
+                    row.setTenderedAmount(p.tenderedAmount());
+                    cashTendered = cashTendered.add(p.tenderedAmount());
+                }
+                cashApplied = cashApplied.add(p.amount());
+            } else {
+                if ((p.txnId() == null || p.txnId().isBlank())
+                        && (p.referenceNo() == null || p.referenceNo().isBlank())) {
+                    throw new ApiExceptions.ValidationException(
+                            p.method() + " payment requires a transaction/reference id — a screenshot is not proof");
+                }
+                row.setStatus(SalePayment.ST_PENDING); // verified later by POS_VERIFY_UPI holders
+                row.setReferenceNo(p.referenceNo());
+                row.setTxnId(p.txnId());
+            }
+            appliedTotal = appliedTotal.add(p.amount());
+            plannedPayments.add(new PlannedPayment(row));
+        }
+        if (appliedTotal.compareTo(grandTotal) != 0) {
+            throw new ApiExceptions.ValidationException(
+                    "Payments total " + appliedTotal + " must equal the payable amount " + grandTotal +
+                    " — unpaid/partial sales require an explicitly authorized credit workflow (not available)");
+        }
+
+        // ---- stock validation BEFORE any write ----
+        validateStock(cart.getWarehouseId(), lines);
+
+        // ---- persist sale (invoice number first, then children) ----
+        Sale sale = new Sale();
+        sale.setCompanyId(companyId);
+        sale.setInvoiceNo(docNumbers.next("INV"));
+        sale.setWarehouseId(cart.getWarehouseId());
+        sale.setTerminalId(cart.getTerminalId());
+        sale.setShiftId(cart.getShiftId());
+        sale.setCartId(cart.getId());
+        sale.setCashierId(actor.userId());
+        sale.setCustomerName(cart.getCustomerName());
+        sale.setCustomerMobile(cart.getCustomerMobile());
+        sale.setCustomerGstin(cart.getCustomerGstin());
+        sale.setCustomerState(cart.getCustomerState());
+        sale.setInvoiceDiscount(cart.getInvoiceDiscountAmount());
+        sale.setNotes(req.notes());
+        sale.setSubtotal(subtotal);
+        sale.setItemDiscountTotal(itemDiscountTotal);
+        sale.setTaxTotal(taxTotal);
+        sale.setCgstTotal(cgstTotal);
+        sale.setSgstTotal(sgstTotal);
+        sale.setIgstTotal(igstTotal);
+        sale.setGrandTotal(grandTotal);
+        sale.setPaidTotal(cashApplied);
+        sale.setBalanceDue(grandTotal.subtract(cashApplied).max(BigDecimal.ZERO));
+        sale.setChangeDue(TaxMath.changeDue(cashTendered, cashApplied));
+        sale.setPaymentStatus(sale.getBalanceDue().signum() == 0
+                ? Sale.PAY_PAID : Sale.PAY_PARTIALLY_PAID);
+        sale = sales.save(sale);
+
+        // ---- stock deduction (exactly once; ISSUE per pick location) ----
+        String allocations = deductStock(cart.getWarehouseId(), sale.getInvoiceNo(), lines);
+        sale.setStockAllocations(allocations);
+        sales.save(sale);
+
+        for (PlannedItem pi : plannedItems) {
+            pi.entity().setSaleId(sale.getId());
+            items.save(pi.entity());
+        }
+        for (PlannedPayment pp : plannedPayments) {
+            pp.entity().setSaleId(sale.getId());
+            payments.save(pp.entity());
+        }
+
+        cart.setStatus(PosCart.ST_CONVERTED);
+        carts.save(cart);
+
+        audit.record("SALE_COMPLETED", "SALE", sale.getId(),
+                Map.of("invoiceNo", sale.getInvoiceNo(), "grandTotal", grandTotal,
+                        "paymentStatus", sale.getPaymentStatus(),
+                        "payments", plannedPayments.size(), "lines", plannedItems.size()));
+        return new PosDtos.CheckoutResponse(sale.getId(), sale.getInvoiceNo(), grandTotal,
+                sale.getChangeDue(), sale.getPaymentStatus(), sale.getBalanceDue(), sale.getStatus());
+    }
+
+    private void validateStock(UUID warehouseId, List<PosDtos.CartItemRequest> lines) {
+        for (PosDtos.CartItemRequest line : lines) {
+            BigDecimal available = queries.availableQty(line.variantId(), warehouseId);
+            if (available.compareTo(line.qty()) < 0) {
+                String sku = jdbc.queryForObject(
+                        "SELECT sku FROM product_variants WHERE id = ?", String.class, line.variantId());
+                throw new ApiExceptions.ValidationException(
+                        "Insufficient stock for " + sku + " — available " + available +
+                        ", requested " + line.qty());
+            }
+        }
+    }
+
+    /**
+     * Deduct per variant from pick locations in deterministic order (shelf
+     * code) and record the per-location allocation so returns can restock
+     * where the goods came from. Runs inside the checkout transaction;
+     * postRemove re-validates under balance row locks.
+     */
+    private String deductStock(UUID warehouseId, String invoiceNo, List<PosDtos.CartItemRequest> lines) {
+        StringBuilder allocations = new StringBuilder("[");
+        boolean first = true;
+        for (PosDtos.CartItemRequest line : lines) {
+            BigDecimal remaining = line.qty();
+            List<Map<String, Object>> locs = jdbc.queryForList("""
+                    SELECT sb.location_id::text AS location_id, wl.code,
+                           (sb.on_hand_qty - sb.reserved_qty) AS available
+                    FROM stock_balances sb JOIN warehouse_locations wl ON wl.id = sb.location_id
+                    WHERE sb.variant_id = ?::uuid AND sb.warehouse_id = ?::uuid
+                      AND sb.stock_status = 'SELLABLE' AND (sb.on_hand_qty - sb.reserved_qty) > 0
+                    ORDER BY wl.code
+                    """, line.variantId(), warehouseId);
+            for (Map<String, Object> loc : locs) {
+                if (remaining.signum() <= 0) break;
+                BigDecimal take = ((BigDecimal) loc.get("available")).min(remaining);
+                UUID locationId = UUID.fromString((String) loc.get("location_id"));
+                stock.postRemove(warehouseId, locationId, line.variantId(), StockPostingService.SELLABLE,
+                        take, "ISSUE", invoiceNo, "Retail sale " + invoiceNo);
+                if (!first) allocations.append(",");
+                allocations.append("{\"variantId\":\"").append(line.variantId())
+                        .append("\",\"locationId\":\"").append(locationId)
+                        .append("\",\"qty\":").append(take).append("}");
+                first = false;
+                remaining = remaining.subtract(take);
+            }
+            if (remaining.signum() > 0) {
+                // validateStock passed but posting raced — postRemove already threw; safety net:
+                throw new ApiExceptions.ConflictException("Stock changed during checkout — retry");
+            }
+        }
+        allocations.append("]");
+        return allocations.toString();
+    }
+}

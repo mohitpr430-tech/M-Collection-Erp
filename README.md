@@ -1,6 +1,8 @@
-# M COLLECTION ERP — Phase 1, 2 & 3
+# M COLLECTION ERP — Phase 1, 2, 3 & 4
 
-Enterprise ERP for **M Collection** (footwear & clothing business): identity/RBAC, company, catalog, product master, variant engine, SKU generation, barcode/QR registry, media, CSV import/export, immutable audit — plus **Phase 2 warehouse & inventory**: WMS location tree with capacity engine, immutable stock ledger with balance projections, opening stock (manual + CSV), transfers with reversals, adjustments with approvals, stock counts, reservations and QR lookup tokens. **Phase 3 (delivered)**: suppliers (domestic + China/international), purchase requisitions, purchase orders with approval workflow, goods receipt notes with barcode receiving and quality inspection, landed-cost allocation, perpetual moving weighted-average costing with preserved cost layers, purchase returns with supplier credit notes and the supplier payable foundation — all on the Phase 2 stock ledger. Built to be extended with purchases, POS, wholesale, GST and accounting in later phases **without schema redesign**.
+Enterprise ERP for **M Collection** (footwear & clothing business): identity/RBAC, company, catalog, product master, variant engine, SKU generation, barcode/QR registry, media, CSV import/export, immutable audit — plus **Phase 2 warehouse & inventory**: WMS location tree with capacity engine, immutable stock ledger with balance projections, opening stock (manual + CSV), transfers with reversals, adjustments with approvals, stock counts, reservations and QR lookup tokens. **Phase 4 (delivered)**: retail POS — keyboard-first barcode billing with server-side carts (hold/resume), discount limits with manager approval, GST calculation foundation (on/off, inclusive/exclusive, CGST/SGST/IGST by state), cash/UPI/card/split payments with verification workflow, invoice generation + A4/thermal reprint, sales returns/exchanges, cash register shifts with variance approval, and real-data daily/product/cashier reports — all deducting stock exclusively through the Phase 2 ledger.
+
+**Phase 3 (delivered)**: suppliers (domestic + China/international), purchase requisitions, purchase orders with approval workflow, goods receipt notes with barcode receiving and quality inspection, landed-cost allocation, perpetual moving weighted-average costing with preserved cost layers, purchase returns with supplier credit notes and the supplier payable foundation — all on the Phase 2 stock ledger. Built to be extended with purchases, POS, wholesale, GST and accounting in later phases **without schema redesign**.
 
 ## Stack (pinned)
 
@@ -16,7 +18,7 @@ Enterprise ERP for **M Collection** (footwear & clothing business): identity/RBA
 
 ```
 backend/    Spring Boot modular monolith (com.mcollection.erp.*)
-  src/main/resources/db/migration/   V1–V9 Flyway migrations
+  src/main/resources/db/migration/   V1–V11 Flyway migrations
 frontend/   Vite + React SPA (src/pages per SCREEN_REGISTRY)
 docs/       Architecture, data dictionary, screen registry, UAT, reports
 scripts/    Rebuildable toolchain + verification scripts
@@ -47,7 +49,7 @@ cd frontend && npm install && npm run dev
 
 Verified end-to-end in this environment by `scripts/smoke_test.sh` (login → RBAC → catalog → product/variants → SKU → barcode → public lookup → CSV import commit → audit) and `Phase1EndToEndIntegrationTest`.
 
-## Scope (Phase 1, 2 & 3)
+## Scope (Phase 1, 2, 3 & 4)
 
 Phase 1: authentication/sessions/RBAC, company config, categories/brands, dynamic attribute engine, products, variants, SKU engine, barcode/QR registry + **secure public lookup** (Google-Lens compatible), media, CSV import/export with preview, audit + security events, responsive UI (screen registry `SCREEN_REGISTRY.md`).
 

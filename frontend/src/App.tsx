@@ -50,6 +50,12 @@ import ReturnDetailPage from './pages/purchase/ReturnPages';
 import CreditNotesPage from './pages/purchase/ReturnPages';
 import InvoicesPage from './pages/purchase/InvoicesPage';
 import PurchaseDashboardPage from './pages/purchase/PurchaseDashboardPage';
+import PosBillingPage, { PaymentModal as _pm, InvoiceModal as _im } from './pages/pos/PosBillingPage';
+import SalesHistoryPage, { SaleDetailPage } from './pages/pos/SalesHistoryPage';
+import SaleReturnPage, { default as ReturnsListPage } from './pages/pos/SalesReturnPage';
+import ShiftsPage from './pages/pos/ShiftsPage';
+import ReportsPage from './pages/pos/ReportsPage';
+import PosSettingsPage from './pages/pos/PosSettingsPage';
 import type { ReactNode } from 'react';
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -197,6 +203,23 @@ export function App() {
         <RequireAuth><RequirePermission permission="PURCHASE_COST_VIEW"><CostingPage /></RequirePermission></RequireAuth>} />
       <Route path="/costing/variants/:variantId" element={
         <RequireAuth><RequirePermission permission="PURCHASE_COST_VIEW"><VariantCostPage /></RequirePermission></RequireAuth>} />
+      {/* -------- Phase 4 retail POS -------- */}
+      <Route path="/pos" element={
+        <RequireAuth><RequirePermission permission="POS_ACCESS"><PosBillingPage /></RequirePermission></RequireAuth>} />
+      <Route path="/pos/sales" element={
+        <RequireAuth><RequirePermission permission="POS_ACCESS"><SalesHistoryPage /></RequirePermission></RequireAuth>} />
+      <Route path="/pos/sales/:id" element={
+        <RequireAuth><RequirePermission permission="POS_ACCESS"><SaleDetailPage /></RequirePermission></RequireAuth>} />
+      <Route path="/pos/sales/:id/return" element={
+        <RequireAuth><RequirePermission permission="POS_CREATE_RETURN"><SaleReturnPage /></RequirePermission></RequireAuth>} />
+      <Route path="/pos/returns" element={
+        <RequireAuth><RequirePermission permission="POS_ACCESS"><ReturnsListPage /></RequirePermission></RequireAuth>} />
+      <Route path="/pos/shifts" element={
+        <RequireAuth><RequirePermission permission="POS_ACCESS"><ShiftsPage /></RequirePermission></RequireAuth>} />
+      <Route path="/pos/reports" element={
+        <RequireAuth><RequirePermission permission="POS_ACCESS"><ReportsPage /></RequirePermission></RequireAuth>} />
+      <Route path="/pos/settings" element={
+        <RequireAuth><RequirePermission permission="POS_ACCESS"><PosSettingsPage /></RequirePermission></RequireAuth>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

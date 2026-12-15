@@ -5,6 +5,7 @@ import {
   Building2, Settings, History, Bell, Search, LogOut, UserCircle,
   Warehouse, Boxes, ScanBarcode,
   Truck, ClipboardList, ShoppingCart, PackageCheck, ReceiptText, Calculator, Undo2,
+  ScanBarcode as ScanIcon, ReceiptIndianRupee, HandCoins, BadgeIndianRupee, Settings2,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { authApi } from '../../api/auth';
@@ -37,6 +38,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
     { to: '/purchase/returns', label: 'Purchase Returns', icon: <Undo2 size={17} />, permission: 'PURCHASE_RETURN_VIEW' },
     { to: '/purchase/costs', label: 'Landed Cost', icon: <Calculator size={17} />, permission: 'LANDED_COST_VIEW' },
     { to: '/costing', label: 'Costing', icon: <ReceiptText size={17} />, permission: 'PURCHASE_COST_VIEW' },
+    { to: '/pos', label: 'POS Billing', icon: <ScanIcon size={17} />, permission: 'POS_ACCESS' },
+    { to: '/pos/sales', label: 'Sales History', icon: <ReceiptIndianRupee size={17} />, permission: 'POS_ACCESS' },
+    { to: '/pos/returns', label: 'Sales Returns', icon: <Undo2 size={17} />, permission: 'POS_ACCESS' },
+    { to: '/pos/shifts', label: 'Cash Register', icon: <HandCoins size={17} />, permission: 'POS_ACCESS' },
+    { to: '/pos/reports', label: 'Sales Reports', icon: <BadgeIndianRupee size={17} />, permission: 'POS_ACCESS' },
+    { to: '/pos/settings', label: 'POS Settings', icon: <Settings2 size={17} />, permission: 'POS_ACCESS' },
     { to: '/users', label: 'Users', icon: <Users size={17} />, permission: 'USER_VIEW' },
     { to: '/roles', label: 'Roles', icon: <ShieldCheck size={17} />, permission: 'ROLE_VIEW' },
     { to: '/audit', label: 'Audit Log', icon: <History size={17} />, permission: 'AUDIT_VIEW' },

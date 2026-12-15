@@ -118,3 +118,28 @@ All screens use real backend APIs (no fabricated data). "Mapped" = consolidated 
 | MOB-003 | Mobile Quality Inspection | ✅ Responsive variant | inspect modal of GRN-005 | `GRN_INSPECT` | Split-entry fields collapse to one column |
 
 **Test coverage per screen** is at API level in `Phase3EndToEndIntegrationTest` (17 scenarios incl. RBAC denials, concurrency, ledger reconciliation) + 39 backend unit tests + 19 Vitest tests. Playwright browser E2E: NOT IMPLEMENTED in Phase 3 (recorded in PROCUREMENT_TEST_PLAN.md §4).
+
+---
+
+# SCREEN REGISTRY — Phase 4 (Retail POS)
+
+All POS screens use real APIs; the sidebar entries appear only for users holding POS permissions.
+
+| ID | Screen | Status | Route | Permissions (server-enforced) | Notes |
+| --- | --- | --- | --- | --- | --- |
+| POS-001 | Main POS Billing | ✅ Implemented | `/pos` | `POS_ACCESS` (+`POS_CREATE_SALE` to bill) | Two-panel counter layout: left search/barcode/results, right cart; keyboard-first; register + open-shift badges |
+| POS-002 | Product Search | ✅ Implemented (POS-001 left panel) | same | `POS_ACCESS` | SKU/name/article/colour search with live SELLABLE stock per warehouse; out-of-stock tiles disabled |
+| POS-003 | Barcode Scanner | ✅ Implemented (POS-001 scan input) | same | `POS_ACCESS` | USB-scanner (keyboard wedge) Enter-to-add; repeated scan raises qty; unknown → clear error |
+| POS-004 | Cart Management | ✅ Implemented (POS-001 right panel) | same | `POS_CREATE_SALE` | inline qty edit, remove, invoice discount, hold/resume with held-bill list |
+| POS-005 | Payment Checkout | ✅ Implemented (modal) | `/pos` → Collect payment | `POS_PROCESS_PAYMENT` | cash (tendered/change due), UPI/card references required, up to 3-way split; Σ must equal payable |
+| POS-006 | Invoice Preview | ✅ Implemented (modal) | post-checkout + reprint | view; reprint `POS_REPRINT_INVOICE` | A4 + 80 mm/58 mm thermal layouts, print button; GST breakdown when enabled |
+| POS-007 | Sales History | ✅ Implemented | `/pos/sales` | `POS_ACCESS` | filters: invoice/customer, mobile, status, payment status; paginated |
+| POS-008 | Sales Details | ✅ Implemented | `/pos/sales/:id` | `POS_ACCESS` | items + payments (verify/fail for `POS_VERIFY_UPI`), reprint, cancel (`POS_CANCEL_SALE`), returns list |
+| POS-009 | Sales Return | ✅ Implemented | `/pos/sales/:id/return` | `POS_CREATE_RETURN` | eligibility-capped quantities, condition select, refund method/reference, exchange guidance |
+| POS-010 | Exchange Management | ✅ Implemented (guided workflow) | return page banner + new bill | `POS_CREATE_RETURN` + `POS_CREATE_SALE` | return → post → new bill for exchanged items → difference collected at counter |
+| POS-011 | Cash Register | ✅ Implemented | `/pos/shifts` | `POS_ACCESS` (+`POS_OPEN_SHIFT` to open) | open shifts with float, cash movements (in/out/expense), shift history with variance |
+| POS-012 | Shift Closing | ✅ Implemented (modal) | `/pos/shifts` → Close | `POS_CLOSE_SHIFT` (+manager approval over limit) | expected vs counted vs variance; manager approval enforced server-side over configured limit |
+| POS-013 | Daily Sales Report | ✅ Implemented (Reports tab) | `/pos/reports` | `POS_VIEW_SALES_REPORT` | gross/discounts/tax/net/collected/outstanding/refunds/cancelled + method split — real aggregates |
+| POS-014 | Product Sales Report | ✅ Implemented (Reports tab) | same | `POS_VIEW_SALES_REPORT` | sold/value/returns/net per SKU |
+| POS-015 | Cashier Report | ✅ Implemented (Reports tab) | same | `POS_VIEW_CASHIER_REPORT` | per-cashier invoices/value/discounts/collections/methods/refunds |
+| POS-016 | POS Settings | ✅ Implemented | `/pos/settings` | `POS_ACCESS` (edit `POS_MANAGE_SETTINGS`) | GST foundation toggles, rates, seller state, discount + variance limits, invoice text, registers |
