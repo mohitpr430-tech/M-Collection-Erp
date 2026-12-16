@@ -172,6 +172,23 @@ public final class Permissions {
     public static final String INTEGRATION_JOB_MANAGE = "INTEGRATION_JOB_MANAGE";
     public static final String INTEGRATION_ERROR_RESOLVE = "INTEGRATION_ERROR_RESOLVE";
     public static final String INTEGRATION_RECONCILIATION_VIEW = "INTEGRATION_RECONCILIATION_VIEW";
+
+    // ACCOUNTING (Phase 7)
+    public static final String ACCOUNTING_VIEW = "ACCOUNTING_VIEW";
+    public static final String ACCOUNTING_SETTINGS_MANAGE = "ACCOUNTING_SETTINGS_MANAGE";
+    public static final String CHART_OF_ACCOUNTS_MANAGE = "CHART_OF_ACCOUNTS_MANAGE";
+    public static final String JOURNAL_CREATE = "JOURNAL_CREATE";
+    public static final String JOURNAL_APPROVE = "JOURNAL_APPROVE";
+    public static final String JOURNAL_POST = "JOURNAL_POST";
+    public static final String JOURNAL_REVERSE = "JOURNAL_REVERSE";
+    public static final String BANK_VIEW = "BANK_VIEW";
+    public static final String BANK_RECONCILE = "BANK_RECONCILE";
+    public static final String EXPENSE_CREATE = "EXPENSE_CREATE";
+    public static final String EXPENSE_APPROVE = "EXPENSE_APPROVE";
+    public static final String EXPENSE_POST = "EXPENSE_POST";
+    public static final String FINANCIAL_REPORT_VIEW = "FINANCIAL_REPORT_VIEW";
+    public static final String ACCOUNTING_PERIOD_CLOSE = "ACCOUNTING_PERIOD_CLOSE";
+    public static final String ACCOUNTING_PERIOD_REOPEN = "ACCOUNTING_PERIOD_REOPEN";
     // AUDIT / SYSTEM / CORE
     public static final String AUDIT_VIEW = "AUDIT_VIEW";
     public static final String SETTINGS_VIEW = "SETTINGS_VIEW";

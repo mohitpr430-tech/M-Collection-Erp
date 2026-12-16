@@ -52,6 +52,7 @@ public class GrnService {
     private final IdempotencyService idempotency;
     private final AuditService audit;
     private final JdbcTemplate jdbc;
+    private final com.mcollection.erp.accounting.AccountingEventService accountingEvents;
 
     public GrnService(GoodsReceiptRepository receipts, GoodsReceiptLineRepository lines,
                       GoodsReceiptInspectionRepository inspections, PurchaseOrderService poService,
@@ -59,7 +60,8 @@ public class GrnService {
                       StockPostingService stock, CostingService costing,
                       WarehouseLocationRepository locations, CompanyRepository companies,
                       DocNumberService docNumbers, IdempotencyService idempotency,
-                      AuditService audit, JdbcTemplate jdbc) {
+                      AuditService audit, JdbcTemplate jdbc,
+            com.mcollection.erp.accounting.AccountingEventService accountingEvents) {
         this.receipts = receipts;
         this.lines = lines;
         this.inspections = inspections;
@@ -74,6 +76,7 @@ public class GrnService {
         this.idempotency = idempotency;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.accountingEvents = accountingEvents;
     }
 
     // ---------------------------------------------------------------- scaffold
@@ -264,7 +267,8 @@ public class GrnService {
             }
         }
 
-        for (GoodsReceiptLine l : grnLines) {
+                java.math.BigDecimal acceptedValue = java.math.BigDecimal.ZERO;
+for (GoodsReceiptLine l : grnLines) {
             // 1. PO receiving progress (validates over-receipt under lock)
             poService.recordReceipt(l.getPoLineId(), l.getReceivedQty(), grn.getGrnNumber());
 
@@ -299,6 +303,8 @@ public class GrnService {
             if (l.getAcceptedQty().signum() > 0) {
                 costing.applyGrnReceipt(l.getVariantId(), l.getAcceptedQty(), unitCostNet,
                         grn.getId(), l.getId(), poLine.getOrigin(), grn.getGrnNumber());
+                acceptedValue = acceptedValue.add(l.getAcceptedQty().multiply(unitCostNet)
+                        .setScale(4, java.math.RoundingMode.HALF_UP));
             }
         }
 
@@ -309,6 +315,16 @@ public class GrnService {
         audit.record("GRN_POSTED", "GOODS_RECEIPT", grnId,
                 Map.of("grnNumber", grn.getGrnNumber(), "poId", grn.getPoId().toString(),
                         "lines", grnLines.size()));
+        // Phase 7: inventory / GRN-clearing voucher on the accounting outbox
+        if (acceptedValue.signum() > 0) {
+            accountingEvents.record("GRN", grnId, "POSTED", Map.of(
+                    "grnNo", grn.getGrnNumber(),
+                    "docDate", java.time.LocalDate.now().toString(),
+                    "amount", acceptedValue.toPlainString(),
+                    "ref", grn.getGrnNumber(),
+                    "narration", "Goods receipt " + grn.getGrnNumber()
+                            + (grn.getSupplierId() == null ? "" : " (supplier " + grn.getSupplierId() + ")")));
+        }
         return view(grnId);
     }
 

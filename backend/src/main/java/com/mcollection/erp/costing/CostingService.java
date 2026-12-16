@@ -32,6 +32,8 @@ public class CostingService {
     public static final String EV_LAND_COST = "LAND_COST";
     public static final String EV_RETURN = "PURCHASE_RETURN";
     public static final String EV_COST_ADJ = "COST_ADJ";
+    public static final String EV_SALE = "SALE_ISSUE";
+    public static final String EV_RESTOCK = "SALE_RESTOCK";
 
     private final CompanyRepository companies;
     private final VariantCostBalanceRepository balances;
@@ -277,6 +279,91 @@ public class CostingService {
                     qty_returned = variant_origin_stock.qty_returned + EXCLUDED.qty_returned,
                     updated_at = now()
                 """, companyId, variantId, o, receivedDelta, returnedDelta);
+    }
+
+    /**
+     * Phase 7: return sale quantity to the valuation projection at the CURRENT
+     * weighted-average cost (avg unchanged). Used by POS returns and sale
+     * cancellations; qty × rate is the inventory restock and COGS reversal.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public BigDecimal restockForReturn(UUID variantId, BigDecimal qty, UUID sourceId, String sourceRef) {
+        UUID companyId = companies.requirePrimary().getId();
+        VariantCostBalance b = balances.lockByVariant(variantId)
+                .orElseThrow(() -> new ApiExceptions.ValidationException(
+                        "Variant has no cost balance — nothing was ever received"));
+        BigDecimal qtyBefore = b.getQtyOnHand();
+        BigDecimal rate = b.getAvgCost();
+        BigDecimal valueBefore = b.getTotalValue();
+        BigDecimal valueDelta = WacMath.value(qty, rate);
+        BigDecimal qtyAfter = qtyBefore.add(qty);
+        BigDecimal valueAfter = valueBefore.add(valueDelta);
+        b.setQtyOnHand(qtyAfter);
+        b.setTotalValue(valueAfter);
+        balances.save(b);
+        recordHistory(companyId, variantId, EV_RESTOCK, sourceId, sourceRef,
+                qtyBefore, qtyAfter, rate, rate, valueBefore, valueAfter, valueDelta);
+        return rate;
+    }
+
+    /**
+     * Phase 7 COGS: consume sale quantity at the CURRENT weighted-average cost
+     * when stock issues for a sale (POS checkout, wholesale fulfillment). The
+     * average cost itself is unchanged by an issue; cost layers are reduced
+     * FIFO by received date. Returns the issue rate — qty × rate is the COGS
+     * posted to the general ledger, keeping GL inventory equal to Σ total_value.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public BigDecimal consumeForSale(UUID variantId, BigDecimal qty, UUID sourceId, String sourceRef) {
+        UUID companyId = companies.requirePrimary().getId();
+        VariantCostBalance b = balances.findByVariantId(variantId)
+                .orElseThrow(() -> new ApiExceptions.ValidationException(
+                        "Variant has no cost balance — nothing was ever received"));
+        b = balances.lockByVariant(variantId).orElseThrow();
+        if (b.getQtyOnHand().subtract(qty).signum() < 0) {
+            throw new ApiExceptions.ValidationException(
+                    "Cost balance would go negative: on hand " + b.getQtyOnHand() + ", issuing " + qty);
+        }
+        BigDecimal qtyBefore = b.getQtyOnHand();
+        BigDecimal rate = b.getAvgCost();
+        BigDecimal valueBefore = b.getTotalValue();
+        BigDecimal valueDelta = WacMath.value(qty, rate).negate();
+        BigDecimal qtyAfter = qtyBefore.subtract(qty);
+        BigDecimal valueAfter = qtyAfter.signum() == 0 ? BigDecimal.ZERO : valueBefore.add(valueDelta);
+        b.setQtyOnHand(qtyAfter);
+        b.setTotalValue(valueAfter.signum() < 0 ? BigDecimal.ZERO : valueAfter);
+        balances.save(b);
+        consumeLayersFifo(variantId, qty);
+        recordHistory(companyId, variantId, EV_SALE, sourceId, sourceRef,
+                qtyBefore, qtyAfter, rate, rate, valueBefore, valueAfter, valueDelta);
+        return rate;
+    }
+
+    /** FIFO consumption across remaining OPEN layers (received-date order). */
+    private void consumeLayersFifo(UUID variantId, BigDecimal totalQty) {
+        if (totalQty.signum() <= 0) return;
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT id::text AS id, qty_remaining FROM inventory_cost_layers
+                WHERE variant_id = ?::uuid AND status = 'OPEN' AND qty_remaining > 0
+                ORDER BY received_at ASC FOR UPDATE
+                """, variantId);
+        BigDecimal remaining = totalQty;
+        List<Object[]> updates = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            if (remaining.signum() <= 0) break;
+            BigDecimal have = (BigDecimal) row.get("qty_remaining");
+            BigDecimal take = have.min(remaining);
+            remaining = remaining.subtract(take);
+            BigDecimal after = have.subtract(take);
+            updates.add(new Object[]{after, after.signum() == 0 ? "EXHAUSTED" : "OPEN",
+                    UUID.fromString((String) row.get("id"))});
+        }
+        // Best-effort: layers trace receipt batches only; sale restocks value the
+        // balance projection without a layer. Any shortfall is covered by the
+        // balance (authoritative projection), never by a false failure.
+        for (Object[] u : updates) {
+            jdbc.update("UPDATE inventory_cost_layers SET qty_remaining = ?, status = ? WHERE id = ?", u);
+        }
     }
 
     private void reduceLayers(List<UUID> grnLineIds, BigDecimal totalQty) {

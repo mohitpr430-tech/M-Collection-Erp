@@ -29,14 +29,17 @@ public class PayableService {
     private final CompanyRepository companies;
     private final AuditService audit;
     private final JdbcTemplate jdbc;
+    private final com.mcollection.erp.accounting.AccountingEventService accountingEvents;
 
     public PayableService(SupplierInvoiceReferenceRepository invoices, SupplierService suppliers,
-                          CompanyRepository companies, AuditService audit, JdbcTemplate jdbc) {
+                          CompanyRepository companies, AuditService audit, JdbcTemplate jdbc,
+            com.mcollection.erp.accounting.AccountingEventService accountingEvents) {
         this.invoices = invoices;
         this.suppliers = suppliers;
         this.companies = companies;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.accountingEvents = accountingEvents;
     }
 
     @Transactional
@@ -71,6 +74,14 @@ public class PayableService {
         audit.record("SUPPLIER_INVOICE_RECORDED", "SUPPLIER_INVOICE", inv.getId(),
                 Map.of("invoiceNo", inv.getInvoiceNo(), "amount", inv.getInvoiceAmount(),
                         "supplierId", inv.getSupplierId().toString()));
+        // Phase 7: GRN-clearing moves to accounts payable (invoice received)
+        accountingEvents.record("SUPPLIER_INVOICE", inv.getId(), "RECORDED", Map.of(
+                "invoiceNo", inv.getInvoiceNo(),
+                "docDate", java.time.LocalDate.now().toString(),
+                "amount", inv.getInvoiceAmount().toPlainString(),
+                "supplierId", inv.getSupplierId().toString(),
+                "ref", inv.getInvoiceNo(),
+                "narration", "Supplier invoice " + inv.getInvoiceNo()));
         return inv;
     }
 
@@ -93,6 +104,14 @@ public class PayableService {
                 SecurityUtils.requireUser().userId());
         audit.record("SUPPLIER_INVOICE_VOIDED", "SUPPLIER_INVOICE", id,
                 Map.of("invoiceNo", inv.getInvoiceNo(), "reason", reason == null ? "" : reason));
+        // Phase 7: reverse the invoice's AP posting (compensating voucher)
+        accountingEvents.record("SUPPLIER_INVOICE", inv.getId(), "VOIDED", Map.of(
+                "invoiceNo", inv.getInvoiceNo(),
+                "docDate", java.time.LocalDate.now().toString(),
+                "amount", inv.getInvoiceAmount().toPlainString(),
+                "supplierId", inv.getSupplierId().toString(),
+                "ref", inv.getInvoiceNo(),
+                "narration", "Supplier invoice voided: " + (reason == null ? "" : reason)));
         return inv;
     }
 

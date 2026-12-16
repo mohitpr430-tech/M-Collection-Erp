@@ -49,6 +49,7 @@ public class PurchaseReturnService {
     private final DocNumberService docNumbers;
     private final IdempotencyService idempotency;
     private final AuditService audit;
+    private final com.mcollection.erp.accounting.AccountingEventService accountingEvents;
     private final JdbcTemplate jdbc;
 
     public PurchaseReturnService(PurchaseReturnRepository returns,
@@ -59,7 +60,8 @@ public class PurchaseReturnService {
                                  SupplierService suppliers, StockPostingService stock,
                                  CostingService costing, CompanyRepository companies,
                                  DocNumberService docNumbers, IdempotencyService idempotency,
-                                 AuditService audit, JdbcTemplate jdbc) {
+                                 AuditService audit, JdbcTemplate jdbc,
+            com.mcollection.erp.accounting.AccountingEventService accountingEvents) {
         this.returns = returns;
         this.lines = lines;
         this.creditNotes = creditNotes;
@@ -74,6 +76,7 @@ public class PurchaseReturnService {
         this.idempotency = idempotency;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.accountingEvents = accountingEvents;
     }
 
     // ------------------------------------------------------------------ workflow
@@ -239,6 +242,17 @@ public class PurchaseReturnService {
         audit.record("PURCHASE_RETURN_POSTED", "PURCHASE_RETURN", id,
                 Map.of("returnNo", r.getReturnNo(), "creditNoteNo", cn.getCreditNoteNo(),
                         "creditAmount", cnTotal, "grnNumber", grnNumber(grn.getId())));
+        // Phase 7: AP reduced by the credit note; inventory reversed at the WAC rate
+        if (cnTotal.signum() > 0) {
+            accountingEvents.record("PURCHASE_RETURN", r.getId(), "POSTED", Map.of(
+                    "returnNo", r.getReturnNo(),
+                    "docDate", java.time.LocalDate.now().toString(),
+                    "amount", cnTotal.toPlainString(),
+                    "supplierId", r.getSupplierId().toString(),
+                    "ref", cn.getCreditNoteNo(),
+                    "narration", "Purchase return " + r.getReturnNo()
+                            + " (credit note " + cn.getCreditNoteNo() + ")"));
+        }
         return view(id);
     }
 

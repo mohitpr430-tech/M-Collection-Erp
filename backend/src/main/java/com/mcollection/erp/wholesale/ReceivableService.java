@@ -40,13 +40,15 @@ public class ReceivableService {
     private final IdempotencyService idempotency;
     private final AuditService audit;
     private final JdbcTemplate jdbc;
+    private final com.mcollection.erp.accounting.AccountingEventService accountingEvents;
 
     public ReceivableService(CustomerReceiptRepository receipts,
                              CustomerPaymentAllocationRepository allocations,
                              WholesaleInvoiceRepository invoices, CustomerRepository customers,
                              CreditService credit, CompanyRepository companies,
                              DocNumberService docNumbers, IdempotencyService idempotency,
-                             AuditService audit, JdbcTemplate jdbc) {
+                             AuditService audit, JdbcTemplate jdbc,
+            com.mcollection.erp.accounting.AccountingEventService accountingEvents) {
         this.receipts = receipts;
         this.allocations = allocations;
         this.invoices = invoices;
@@ -57,6 +59,7 @@ public class ReceivableService {
         this.idempotency = idempotency;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.accountingEvents = accountingEvents;
     }
 
     // ---------------------------------------------------------------- receipts
@@ -121,6 +124,16 @@ public class ReceivableService {
         receipts.save(r);
         audit.record(approve ? "PAYMENT_VERIFIED" : "PAYMENT_MARKED_FAILED", "CUSTOMER_RECEIPT", id,
                 Map.of("receiptNo", r.getReceiptNo(), "amount", r.getAmount()));
+        // Phase 7: verified money enters cash/bank as an unallocated customer advance
+        if (approve) {
+            accountingEvents.record("CUSTOMER_RECEIPT", r.getId(), "VERIFIED", Map.of(
+                    "receiptNo", r.getReceiptNo(),
+                    "docDate", java.time.LocalDate.now().toString(),
+                    "amount", r.getAmount().toPlainString(),
+                    "method", r.getMethod() == null ? "BANK" : r.getMethod(),
+                    "ref", r.getReceiptNo(),
+                    "narration", "Customer receipt " + r.getReceiptNo() + " verified"));
+        }
         return receiptView(r);
     }
 
@@ -203,6 +216,15 @@ public class ReceivableService {
         audit.record("RECEIPT_ALLOCATION_POSTED", "CUSTOMER_RECEIPT", r.getId(),
                 Map.of("receiptNo", r.getReceiptNo(), "allocated", r.getAllocatedAmount(),
                         "unallocated", r.unallocatedAmount(), "status", r.getStatus()));
+        // Phase 7: allocated advances become accounts receivable
+        if (r.getAllocatedAmount() != null && r.getAllocatedAmount().signum() > 0) {
+            accountingEvents.record("CUSTOMER_RECEIPT", r.getId(), "ALLOCATED", Map.of(
+                    "receiptNo", r.getReceiptNo(),
+                    "docDate", java.time.LocalDate.now().toString(),
+                    "allocated", r.getAllocatedAmount().toPlainString(),
+                    "ref", r.getReceiptNo(),
+                    "narration", "Receipt " + r.getReceiptNo() + " allocated to invoices"));
+        }
         return receiptView(r);
     }
 
@@ -237,7 +259,17 @@ public class ReceivableService {
         receipts.save(r);
         audit.record("PAYMENT_REVERSED", "CUSTOMER_RECEIPT", r.getId(),
                 Map.of("receiptNo", r.getReceiptNo(), "reason", reason,
-                        "amount", r.getAmount(), "allocations", allocations.findByReceiptIdOrderByAllocatedAtAsc(r.getId()).size()));
+                        "amount", r.getAmount(), "allocations", allocations.findByReceiptIdOrderByAllocatedAtAsc(r.getId()).size()));        // Phase 7: reverse the receipt's accounting (money out, advances/AR restored)
+        java.math.BigDecimal allocatedRev = r.getAllocatedAmount() == null
+                ? java.math.BigDecimal.ZERO : r.getAllocatedAmount();
+        accountingEvents.record("CUSTOMER_RECEIPT", r.getId(), "REVERSED", Map.of(
+                "receiptNo", r.getReceiptNo(),
+                "docDate", java.time.LocalDate.now().toString(),
+                "amount", r.getAmount().toPlainString(),
+                "allocated", allocatedRev.toPlainString(),
+                "method", r.getMethod() == null ? "BANK" : r.getMethod(),
+                "ref", r.getReceiptNo(),
+                "narration", "Receipt " + r.getReceiptNo() + " reversed: " + reason));
         return receiptView(r);
     }
 

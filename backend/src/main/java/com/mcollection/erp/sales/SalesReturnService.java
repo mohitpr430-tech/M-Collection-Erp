@@ -45,13 +45,16 @@ public class SalesReturnService {
     private final IdempotencyService idempotency;
     private final AuditService audit;
     private final JdbcTemplate jdbc;
+    private final com.mcollection.erp.costing.CostingService costing;
+    private final com.mcollection.erp.accounting.AccountingEventService accountingEvents;
 
     public SalesReturnService(SalesReturnRepository returns, SalesReturnItemRepository lines,
                               SaleRepository sales, SaleItemRepository saleItems,
                               SalePaymentRepository salePayments, StockPostingService stock,
                               PosQueryService posQueries, CompanyRepository companies,
                               DocNumberService docNumbers, IdempotencyService idempotency,
-                              AuditService audit, JdbcTemplate jdbc) {
+                              AuditService audit, JdbcTemplate jdbc,
+            com.mcollection.erp.costing.CostingService costing, com.mcollection.erp.accounting.AccountingEventService accountingEvents) {
         this.returns = returns;
         this.lines = lines;
         this.sales = sales;
@@ -64,6 +67,8 @@ public class SalesReturnService {
         this.idempotency = idempotency;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.costing = costing;
+        this.accountingEvents = accountingEvents;
     }
 
     // ------------------------------------------------------------------ create
@@ -242,6 +247,44 @@ public class SalesReturnService {
                 }
             }
         }
+        // Phase 7: valuation restock (current WAC) + return voucher on the outbox
+        BigDecimal netSales = BigDecimal.ZERO;
+        BigDecimal cgstR = BigDecimal.ZERO;
+        BigDecimal sgstR = BigDecimal.ZERO;
+        BigDecimal igstR = BigDecimal.ZERO;
+        BigDecimal restockTotal = BigDecimal.ZERO;
+        for (SalesReturnItem li : lines.findByReturnIdOrderByCreatedAtAsc(id)) {
+            SaleItem si = saleItems.findById(li.getSaleItemId()).orElseThrow();
+            BigDecimal sq = si.getQty().signum() == 0 ? BigDecimal.ONE : si.getQty();
+            BigDecimal rq = li.getQty();
+            netSales = netSales.add(si.getTaxableValue().divide(sq, 6, java.math.RoundingMode.HALF_UP)
+                    .multiply(rq).setScale(4, java.math.RoundingMode.HALF_UP));
+            cgstR = cgstR.add(si.getCgst().divide(sq, 6, java.math.RoundingMode.HALF_UP)
+                    .multiply(rq).setScale(4, java.math.RoundingMode.HALF_UP));
+            sgstR = sgstR.add(si.getSgst().divide(sq, 6, java.math.RoundingMode.HALF_UP)
+                    .multiply(rq).setScale(4, java.math.RoundingMode.HALF_UP));
+            igstR = igstR.add(si.getIgst().divide(sq, 6, java.math.RoundingMode.HALF_UP)
+                    .multiply(rq).setScale(4, java.math.RoundingMode.HALF_UP));
+            BigDecimal rate = costing.restockForReturn(li.getVariantId(), rq, id, r.getReturnNo());
+            restockTotal = restockTotal.add(rq.multiply(rate)
+                    .setScale(4, java.math.RoundingMode.HALF_UP));
+        }
+        BigDecimal refund = r.getRefundAmount() == null ? BigDecimal.ZERO : r.getRefundAmount();
+        boolean cashRefund = "CASH".equals(r.getRefundMethod());
+        BigDecimal rounding = refund.subtract(netSales.add(cgstR).add(sgstR).add(igstR));
+        accountingEvents.record("POS_SALE", r.getId(), "RETURN_POSTED",
+                com.mcollection.erp.accounting.Payload.of(
+                "returnNo", r.getReturnNo(),
+                "docDate", java.time.LocalDate.now().toString(),
+                "netSales", netSales.toPlainString(),
+                "cgst", cgstR.toPlainString(), "sgst", sgstR.toPlainString(),
+                "igst", igstR.toPlainString(),
+                "cogs", restockTotal.toPlainString(),
+                "refundCash", (cashRefund ? refund : BigDecimal.ZERO).toPlainString(),
+                "refundGateway", (cashRefund ? BigDecimal.ZERO : refund).toPlainString(),
+                "rounding", rounding.toPlainString(),
+                "ref", r.getReturnNo(),
+                "narration", "Sales return " + r.getReturnNo() + " on " + sale.getInvoiceNo()));
         r.setStatus(SalesReturn.ST_POSTED);
         r.setPostedBy(actor.userId());
         r.setPostedAt(OffsetDateTime.now());

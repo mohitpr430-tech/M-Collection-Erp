@@ -1,7 +1,9 @@
 package com.mcollection.erp.sales;
 
+import com.mcollection.erp.accounting.AccountingEventService;
 import com.mcollection.erp.audit.AuditService;
 import com.mcollection.erp.company.CompanyRepository;
+import com.mcollection.erp.costing.CostingService;
 import com.mcollection.erp.identity.Permissions;
 import com.mcollection.erp.identity.security.SecurityUtils;
 import com.mcollection.erp.inventory.DocNumberService;
@@ -48,6 +50,8 @@ public class CheckoutService {
     private final SaleRepository sales;
     private final SaleItemRepository items;
     private final SalePaymentRepository payments;
+    private final CostingService costing;
+    private final AccountingEventService accountingEvents;
     private final StockPostingService stock;
     private final CompanyRepository companies;
     private final DocNumberService docNumbers;
@@ -59,7 +63,8 @@ public class CheckoutService {
                            SaleRepository sales, SaleItemRepository items, SalePaymentRepository payments,
                            StockPostingService stock, CompanyRepository companies,
                            DocNumberService docNumbers, IdempotencyService idempotency,
-                           AuditService audit, JdbcTemplate jdbc) {
+                           AuditService audit, JdbcTemplate jdbc,
+            CostingService costing, AccountingEventService accountingEvents) {
         this.carts = carts;
         this.cartService = cartService;
         this.queries = queries;
@@ -72,6 +77,8 @@ public class CheckoutService {
         this.idempotency = idempotency;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.costing = costing;
+        this.accountingEvents = accountingEvents;
     }
 
     /** Fully computed, validated checkout plan (method-local — no shared state). */
@@ -268,6 +275,45 @@ public class CheckoutService {
                 Map.of("invoiceNo", sale.getInvoiceNo(), "grandTotal", grandTotal,
                         "paymentStatus", sale.getPaymentStatus(),
                         "payments", plannedPayments.size(), "lines", plannedItems.size()));
+
+        // ---- Phase 7 accounting: consume cost layers at current WAC, then enqueue
+        // the sale + COGS vouchers on the accounting outbox (same transaction).
+        BigDecimal cogsTotal = BigDecimal.ZERO;
+        for (PlannedItem pi : plannedItems) {
+            BigDecimal rate = costing.consumeForSale(pi.variantId(), pi.qty(), sale.getId(),
+                    sale.getInvoiceNo());
+            cogsTotal = cogsTotal.add(pi.qty().multiply(rate)
+                    .setScale(4, java.math.RoundingMode.HALF_UP));
+        }
+        BigDecimal cashCollected = plannedPayments.stream()
+                .filter(pp -> SalePayment.M_CASH.equals(pp.entity().getMethod()))
+                .map(pp -> pp.entity().getAmount() == null ? BigDecimal.ZERO : pp.entity().getAmount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal balanceDue = sale.getBalanceDue() == null ? BigDecimal.ZERO : sale.getBalanceDue();
+        BigDecimal invoiceDiscount = cart.getInvoiceDiscountAmount() == null
+                ? BigDecimal.ZERO : cart.getInvoiceDiscountAmount();
+        BigDecimal discountForAccounting = invoiceDiscount.min(taxableTotal.add(taxTotal));
+        accountingEvents.record("POS_SALE", sale.getId(), "COMPLETED",
+                com.mcollection.erp.accounting.Payload.of(
+                "saleNo", sale.getInvoiceNo(),
+                "docDate", java.time.LocalDate.now().toString(),
+                "cash", cashCollected.toPlainString(),
+                "gateway", BigDecimal.ZERO.toPlainString(),
+                "receivable", balanceDue.toPlainString(),
+                "discount", discountForAccounting.toPlainString(),
+                "taxable", taxableTotal.toPlainString(),
+                "cgst", cgstTotal.toPlainString(), "sgst", sgstTotal.toPlainString(),
+                "igst", igstTotal.toPlainString(),
+                "ref", sale.getInvoiceNo(),
+                "narration", "POS sale " + sale.getInvoiceNo()));
+        if (cogsTotal.signum() > 0) {
+            accountingEvents.record("POS_SALE", sale.getId(), "COGS", Map.of(
+                    "saleNo", sale.getInvoiceNo(),
+                    "docDate", java.time.LocalDate.now().toString(),
+                    "total", cogsTotal.toPlainString(),
+                    "ref", sale.getInvoiceNo(),
+                    "narration", "COGS for " + sale.getInvoiceNo()));
+        }
         return new PosDtos.CheckoutResponse(sale.getId(), sale.getInvoiceNo(), grandTotal,
                 sale.getChangeDue(), sale.getPaymentStatus(), sale.getBalanceDue(), sale.getStatus());
     }

@@ -48,6 +48,8 @@ public class WholesaleReturnService {
     private final DocNumberService docNumbers;
     private final IdempotencyService idempotency;
     private final AuditService audit;
+    private final com.mcollection.erp.accounting.AccountingEventService accountingEvents;
+    private final com.mcollection.erp.costing.CostingService costing;
     private final JdbcTemplate jdbc;
 
     public WholesaleReturnService(WholesaleReturnRepository returns, WholesaleReturnItemRepository lines,
@@ -57,7 +59,8 @@ public class WholesaleReturnService {
                                   CustomerRepository customers, StockPostingService stock,
                                   PosQueryService posQueries, CompanyRepository companies,
                                   DocNumberService docNumbers, IdempotencyService idempotency,
-                                  AuditService audit, JdbcTemplate jdbc) {
+                                  AuditService audit, JdbcTemplate jdbc,
+            com.mcollection.erp.accounting.AccountingEventService accountingEvents, com.mcollection.erp.costing.CostingService costing) {
         this.returns = returns;
         this.lines = lines;
         this.invoices = invoices;
@@ -72,6 +75,8 @@ public class WholesaleReturnService {
         this.idempotency = idempotency;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.accountingEvents = accountingEvents;
+        this.costing = costing;
     }
 
     // ------------------------------------------------------------------ create
@@ -268,6 +273,26 @@ public class WholesaleReturnService {
             cn.setAppliedAt(OffsetDateTime.now());
             creditNotes.save(cn);
         }
+        // Phase 7: valuation restock at current WAC (mirrors RETURN_TO_STOCK movements)
+        java.math.BigDecimal restockTotal = java.math.BigDecimal.ZERO;
+        for (var rli : lines.findByReturnIdOrderByCreatedAtAsc(id)) {
+            java.math.BigDecimal rate = costing.restockForReturn(rli.getVariantId(), rli.getQty(),
+                    id, r.getReturnNo());
+            restockTotal = restockTotal.add(rli.getQty().multiply(rate)
+                    .setScale(4, java.math.RoundingMode.HALF_UP));
+        }
+        // Phase 7: sales-returns / output-tax reversal / AR credit note
+        java.math.BigDecimal taxAdj = cn.getTaxAdjustment() == null
+                ? java.math.BigDecimal.ZERO : cn.getTaxAdjustment();
+        accountingEvents.record("WHOLESALE_CREDIT_NOTE", cn.getId(), "POSTED", Map.of(
+                "creditNoteNo", cn.getCreditNo(),
+                "docDate", java.time.LocalDate.now().toString(),
+                "subtotal", cn.getAmount().subtract(taxAdj).toPlainString(),
+                "cgst", taxAdj.toPlainString(), "sgst", java.math.BigDecimal.ZERO.toPlainString(),
+                "igst", java.math.BigDecimal.ZERO.toPlainString(),
+                "total", cn.getAmount().toPlainString(),
+                "ref", cn.getCreditNo(),
+                "narration", "Credit note " + cn.getCreditNo() + " (return " + r.getReturnNo() + ")"));
         r.setStatus(WholesaleReturn.ST_POSTED);
         r.setCreditNoteId(cn.getId());
         r.setPostedBy(actor.userId());

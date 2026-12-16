@@ -61,6 +61,8 @@ public class SalesOrderService {
     private final IdempotencyService idempotency;
     private final AuditService audit;
     private final JdbcTemplate jdbc;
+    private final com.mcollection.erp.costing.CostingService costing;
+    private final com.mcollection.erp.accounting.AccountingEventService accountingEvents;
 
     public SalesOrderService(WholesaleSalesOrderRepository orders, WholesaleSalesOrderItemRepository items,
                              WholesaleFulfillmentRepository fulfillments,
@@ -73,7 +75,8 @@ public class SalesOrderService {
                              QuotationService quotations, CreditService credit,
                              ReservationService reservations, StockPostingService stock,
                              CompanyRepository companies, DocNumberService docNumbers,
-                             IdempotencyService idempotency, AuditService audit, JdbcTemplate jdbc) {
+                             IdempotencyService idempotency, AuditService audit, JdbcTemplate jdbc,
+            com.mcollection.erp.costing.CostingService costing, com.mcollection.erp.accounting.AccountingEventService accountingEvents) {
         this.orders = orders;
         this.items = items;
         this.fulfillments = fulfillments;
@@ -94,6 +97,8 @@ public class SalesOrderService {
         this.idempotency = idempotency;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.costing = costing;
+        this.accountingEvents = accountingEvents;
     }
 
     // ------------------------------------------------------------------ create
@@ -434,6 +439,23 @@ public class SalesOrderService {
             items.save(item);
         }
         recomputeFulfillmentStatus(order);
+        // Phase 7: COGS — consume cost layers at current WAC for every issued line
+        BigDecimal cogsTotal = BigDecimal.ZERO;
+        for (WholesaleFulfillmentItem fi : fulfillmentItems.findByFulfillmentId(ff.getId())) {
+            BigDecimal rate = costing.consumeForSale(fi.getVariantId(), fi.getQty(), ff.getId(),
+                    ff.getFulfillmentNo());
+            cogsTotal = cogsTotal.add(fi.getQty().multiply(rate)
+                    .setScale(4, java.math.RoundingMode.HALF_UP));
+        }
+        if (cogsTotal.signum() > 0) {
+            accountingEvents.record("WHOLESALE_FULFILLMENT", ff.getId(), "COGS", Map.of(
+                    "orderNo", order.getOrderNo(),
+                    "docDate", java.time.LocalDate.now().toString(),
+                    "total", cogsTotal.toPlainString(),
+                    "ref", ff.getFulfillmentNo(),
+                    "narration", "COGS for fulfillment " + ff.getFulfillmentNo()
+                            + " (" + order.getOrderNo() + ")"));
+        }
         audit.record("WHOLESALE_ORDER_FULFILLED", "WHOLESALE_ORDER", order.getId(),
                 Map.of("orderNo", order.getOrderNo(), "fulfillmentNo", ff.getFulfillmentNo(),
                         "lines", req.lines().size()));
@@ -576,6 +598,21 @@ public class SalesOrderService {
         audit.record("WHOLESALE_INVOICE_CREATED", "WHOLESALE_INVOICE", invoice.getId(),
                 Map.of("invoiceNo", invoice.getInvoiceNo(), "orderNo", order.getOrderNo(),
                         "grandTotal", invoice.getGrandTotal(), "dueDate", String.valueOf(invoice.getDueDate())));
+
+        // Phase 7: AR / sales / output-tax voucher on the accounting outbox
+        accountingEvents.record("WHOLESALE_INVOICE", invoice.getId(), "COMPLETED", Map.of(
+                "invoiceNo", invoice.getInvoiceNo(),
+                "docDate", invoice.getInvoiceDate().toString(),
+                "grand", invoice.getGrandTotal().toPlainString(),
+                "discount", (invoice.getDiscountTotal() == null
+                        ? BigDecimal.ZERO : invoice.getDiscountTotal()).toPlainString(),
+                "subtotal", invoice.getSubtotal().toPlainString(),
+                "cgst", (invoice.getCgstTotal() == null ? BigDecimal.ZERO : invoice.getCgstTotal()).toPlainString(),
+                "sgst", (invoice.getSgstTotal() == null ? BigDecimal.ZERO : invoice.getSgstTotal()).toPlainString(),
+                "igst", (invoice.getIgstTotal() == null ? BigDecimal.ZERO : invoice.getIgstTotal()).toPlainString(),
+                "ref", invoice.getInvoiceNo(),
+                "narration", "Wholesale invoice " + invoice.getInvoiceNo()
+                        + " for order " + order.getOrderNo()));
         return invoiceView(invoice);
     }
 

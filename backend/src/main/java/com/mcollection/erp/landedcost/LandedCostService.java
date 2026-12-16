@@ -46,13 +46,15 @@ public class LandedCostService {
     private final IdempotencyService idempotency;
     private final AuditService audit;
     private final JdbcTemplate jdbc;
+    private final com.mcollection.erp.accounting.AccountingEventService accountingEvents;
 
     public LandedCostService(PurchaseChargeRepository charges,
                              LandedCostAllocationRepository allocations,
                              InventoryValuationAdjustmentRepository valAdjustments,
                              CostingService costing, PurchaseOrderService poService,
                              CompanyRepository companies, DocNumberService docNumbers,
-                             IdempotencyService idempotency, AuditService audit, JdbcTemplate jdbc) {
+                             IdempotencyService idempotency, AuditService audit, JdbcTemplate jdbc,
+            com.mcollection.erp.accounting.AccountingEventService accountingEvents) {
         this.charges = charges;
         this.allocations = allocations;
         this.valAdjustments = valAdjustments;
@@ -63,6 +65,7 @@ public class LandedCostService {
         this.idempotency = idempotency;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.accountingEvents = accountingEvents;
     }
 
     @Transactional
@@ -244,6 +247,18 @@ public class LandedCostService {
         audit.record("LANDED_COST_POSTED", "PURCHASE_CHARGE", chargeId,
                 Map.of("chargeNo", c.getChargeNo(), "amount", c.getAmount(),
                         "allocations", rows.size()));
+        // Phase 7: inventory value increase against GRN-clearing
+        java.math.BigDecimal totalAdjustment = allocations.findByChargeIdOrderByCreatedAtAsc(chargeId).stream()
+                .map(com.mcollection.erp.landedcost.LandedCostAllocation::getAllocatedAmount)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        if (totalAdjustment.signum() > 0) {
+            accountingEvents.record("LANDED_COST", chargeId, "POSTED", Map.of(
+                    "chargeNo", String.valueOf(c.getChargeNo()),
+                    "docDate", java.time.LocalDate.now().toString(),
+                    "amount", totalAdjustment.toPlainString(),
+                    "ref", String.valueOf(c.getChargeNo()),
+                    "narration", "Landed cost " + c.getChargeNo() + " allocated to inventory"));
+        }
         return view(chargeId);
     }
 

@@ -32,6 +32,10 @@ import java.util.UUID;
 @Service
 public class SalesService {
 
+    private final com.mcollection.erp.costing.CostingService costing;
+    private final com.mcollection.erp.accounting.AccountingEventService accountingEvents;
+
+
     private final SaleRepository sales;
     private final SaleItemRepository items;
     private final SalePaymentRepository payments;
@@ -44,7 +48,8 @@ public class SalesService {
 
     public SalesService(SaleRepository sales, SaleItemRepository items, SalePaymentRepository payments,
                         StockPostingService stock, PosQueryService posQueries, CompanyRepository companies,
-                        AuditService audit, JdbcTemplate jdbc) {
+                        AuditService audit, JdbcTemplate jdbc,
+            com.mcollection.erp.costing.CostingService costing, com.mcollection.erp.accounting.AccountingEventService accountingEvents) {
         this.sales = sales;
         this.items = items;
         this.payments = payments;
@@ -53,6 +58,8 @@ public class SalesService {
         this.companies = companies;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.costing = costing;
+        this.accountingEvents = accountingEvents;
     }
 
     // ------------------------------------------------------------------ reads
@@ -176,6 +183,15 @@ public class SalesService {
         audit.record(approve ? "PAYMENT_VERIFIED" : "PAYMENT_MARKED_FAILED", "SALE_PAYMENT", p.getId(),
                 Map.of("saleId", saleId.toString(), "method", p.getMethod(), "amount", p.getAmount(),
                         "invoiceNo", sale.getInvoiceNo()));
+        // Phase 7: verified digital money hits the bank and settles the receivable
+        if (approve && !SalePayment.M_CASH.equals(p.getMethod())) {
+            accountingEvents.record("POS_SALE", sale.getId(), "PAYMENT_VERIFIED", Map.of(
+                    "saleNo", sale.getInvoiceNo(),
+                    "docDate", java.time.LocalDate.now().toString(),
+                    "amount", p.getAmount().toPlainString(),
+                    "ref", sale.getInvoiceNo() + "/" + p.getId(),
+                    "narration", "Verified " + p.getMethod() + " payment for " + sale.getInvoiceNo()));
+        }
         return toView(sale);
     }
 
@@ -212,6 +228,35 @@ public class SalesService {
                 payments.save(p);
             }
         }
+        // Phase 7: reverse the sale's accounting (consumed cost returns at current WAC)
+        BigDecimal restockTotal = BigDecimal.ZERO;
+        for (SaleItem si : items.findBySaleIdOrderByLineNoAsc(saleId)) {
+            BigDecimal rate = costing.restockForReturn(si.getVariantId(), si.getQty(), saleId,
+                    sale.getInvoiceNo());
+            restockTotal = restockTotal.add(si.getQty().multiply(rate)
+                    .setScale(4, java.math.RoundingMode.HALF_UP));
+        }
+        BigDecimal cashRefund = sale.getPaidTotal() == null ? BigDecimal.ZERO : sale.getPaidTotal();
+        BigDecimal receivableRev = sale.getBalanceDue() == null ? BigDecimal.ZERO : sale.getBalanceDue();
+        BigDecimal taxable = (sale.getSubtotal() == null ? BigDecimal.ZERO : sale.getSubtotal())
+                .subtract(sale.getItemDiscountTotal() == null ? BigDecimal.ZERO : sale.getItemDiscountTotal());
+        BigDecimal invoiceDiscount = sale.getInvoiceDiscount() == null
+                ? BigDecimal.ZERO : sale.getInvoiceDiscount();
+        accountingEvents.record("POS_SALE", sale.getId(), "CANCELLED",
+                com.mcollection.erp.accounting.Payload.of(
+                "saleNo", sale.getInvoiceNo(),
+                "docDate", java.time.LocalDate.now().toString(),
+                "netSales", taxable.toPlainString(),
+                "cgst", (sale.getCgstTotal() == null ? BigDecimal.ZERO : sale.getCgstTotal()).toPlainString(),
+                "sgst", (sale.getSgstTotal() == null ? BigDecimal.ZERO : sale.getSgstTotal()).toPlainString(),
+                "igst", (sale.getIgstTotal() == null ? BigDecimal.ZERO : sale.getIgstTotal()).toPlainString(),
+                "cogs", restockTotal.toPlainString(),
+                "refundCash", cashRefund.toPlainString(),
+                "refundGateway", BigDecimal.ZERO.toPlainString(),
+                "receivable", receivableRev.toPlainString(),
+                "discount", invoiceDiscount.min(taxable).toPlainString(),
+                "ref", sale.getInvoiceNo(),
+                "narration", "Sale cancelled: " + reason));
         sale.setStatus(Sale.ST_CANCELLED);
         sale.setCancelledReason(reason);
         sale.setCancelledBy(actor.userId());
