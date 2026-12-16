@@ -9,11 +9,16 @@ frontend/coverage/
 .env
 .env.*
 
+# --- local verification logs ---
+build_logs/
+
 # --- sandbox-only / local working dirs (never publish) ---
 skills/
 .tools/
 download/
 upload/
-db/
+/db/
 media-storage/
+tool-results/
 *.log
+*.deb
