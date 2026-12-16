@@ -7,5 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface GstReturnValidationRepository extends JpaRepository<GstReturnValidation, UUID> {
+    java.util.List<GstReturnValidation> findByPeriodIdOrderByCreatedAtDesc(UUID periodId);
+
     List<GstReturnValidation> findByPeriodIdAndResolvedFalse(UUID periodId);
 }

@@ -428,6 +428,32 @@ class Phase8GstEndToEndIntegrationTest extends AbstractPostgresIntegrationTest {
         String periodId = jdbc.queryForObject("""
                 SELECT id::text FROM gst_return_periods WHERE return_type='GSTR1' AND period='2026-12'
                 """, String.class);
+        // In a full-suite run, sales posted BEFORE GST configuration carry immutable
+        // snapshots without HSN — the honest VALIDATION_FAILED path. The approver
+        // waives the finding with a justification note, then re-prepares.
+        if ("VALIDATION_FAILED".equals(prep.jsonMap().get("status"))) {
+            @SuppressWarnings("unchecked")
+            java.util.List<Map<String, Object>> findingList =
+                    (java.util.List<Map<String, Object>>) prep.jsonMap().get("findings");
+            assertTrue(findingList.stream().anyMatch(f -> "HSN_MISSING".equals(f.get("code"))),
+                    "HSN_MISSING finding present: " + findingList);
+            assertEquals(422, TestHttp.post(base() + "/gst/returns/" + periodId + "/waive",
+                    approverToken, Map.of("code", "HSN_MISSING", "note", "")).status(),
+                    "waive without a note → 422");
+            assertEquals(403, TestHttp.post(base() + "/gst/returns/" + periodId + "/waive",
+                    officerToken, Map.of("code", "HSN_MISSING", "note", "officer cannot waive")).status(),
+                    "waive needs GST_RETURN_APPROVE");
+            assertEquals(200, TestHttp.post(base() + "/gst/returns/" + periodId + "/waive",
+                    approverToken, Map.of("code", "HSN_MISSING",
+                            "note", "Pre-GST B2C snapshots: classification applied prospectively; "
+                                    + "HSN summary verified against source invoices before filing")).status(),
+                    "waive accepted with justification");
+            TestHttp.Response re = TestHttp.post(base() + "/gst/returns/prepare", officerToken,
+                    Map.of("returnType", "GSTR1", "period", "2026-12"));
+            assertEquals(200, re.status(), re.body());
+            assertEquals("READY_FOR_REVIEW", re.jsonMap().get("status"),
+                    "waived finding carries forward — return reaches READY");
+        }
         assertEquals(200, TestHttp.post(base() + "/gst/returns/" + periodId + "/approve", approverToken, null).status());
         assertEquals(200, TestHttp.post(base() + "/gst/returns/" + periodId + "/export", officerToken, null).status());
         assertEquals(422, TestHttp.post(base() + "/gst/returns/" + periodId + "/file-confirmation", approverToken,

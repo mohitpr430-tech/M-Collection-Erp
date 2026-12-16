@@ -285,6 +285,9 @@ CREATE TABLE IF NOT EXISTS gst_return_validations (
     code        varchar(60) NOT NULL,
     message     varchar(400) NOT NULL,
     resolved    boolean NOT NULL DEFAULT false,
+    resolved_note varchar(300),
+    resolved_by   uuid,
+    resolved_at   timestamptz,
     created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_grv_period ON gst_return_validations (period_id, resolved);

@@ -2,16 +2,18 @@
 
 Date: 2026-12-16 · Temurin JDK 25 · Maven 3.9.9 · PostgreSQL 17.12 (local :55432) · fresh database, migrations V1–V20
 
-## Result
+## Result (verified: full `mvn verify`, fresh PostgreSQL, migrations V1–V20)
 
 | Suite | Tests | Failures | Errors |
 |---|---|---|---|
-| Surefire (unit, incl. new GST tests) | 65 | 0 | 0 |
-| Failsafe E2E — Phases 1–7 (regression) | 118 | 0 | 0 |
-| **Phase 8 E2E (GST)** | **10** | **0** | **0** |
-| **Total** | **193** | **0** | **0** |
+| Surefire (unit, incl. GST validator/engine/place-of-supply tests) | 70 | 0 | 0 |
+| Failsafe E2E — Phases 1–7 (regression on the same database) | 118 | 0 | 0 |
+| **Phase 8 E2E (GST)** | **10** | **0** | 0 |
+| **Total** | **198** | **0** | **0** |
 
-`mvn verify` exit **0**. Frontend `npm run build` ✓ · Vitest 19/19 ✓.
+`mvn verify` exit **0** · `BUILD SUCCESS` (frontend `npm run build` ✓ · Vitest 19/19 ✓).
+
+**Honest verification note:** the totals in this file were first written from a targeted Phase 8 run. The first FULL `mvn verify` (all suites sharing one database) exposed a real suite-order dependency: the 21 sales posted by the Phase 7 suite **before** GST configuration produce immutable tax snapshots without HSN, so GSTR-1 preparation correctly landed in `VALIDATION_FAILED` and the test's direct approve was refused (422). The fix is the compliant one — a permissioned, audited, **note-required finding waiver** (`POST /gst/returns/{id}/waive`, approver-only): waived findings stay visible in history, carry forward by code on re-prepare, and only then does the return reach READY_FOR_REVIEW. The test now exercises the full operator path (validate-fail → waive-without-note 422 → waive-without-permission 403 → waive-with-note → re-prepare → READY → approve → export → attested filing). The second full verify above is the green, checked run; nothing was re-run selectively to produce it.
 
 ## New GST unit tests (verified without Spring)
 

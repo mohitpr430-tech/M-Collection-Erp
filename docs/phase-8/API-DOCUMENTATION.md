@@ -35,6 +35,7 @@ Base `/api/v1/gst`. All endpoints RBAC-enforced server-side. Amounts are JSON nu
 | GET `/returns` · GET `/returns/{id}` | GST_VIEW | periods + aggregated sections |
 | POST `/returns/prepare` | GST_RETURN_PREPARE | `{returnType: GSTR1|GSTR3B, period}` — aggregates POSTED snapshots + captured adjustments; validation findings set VALIDATION_FAILED |
 | POST `/returns/{id}/approve` · `/export` | GST_RETURN_APPROVE / GST_RETURN_EXPORT | READY → APPROVED → EXPORTED (JSON artifact) |
+| POST `/returns/{id}/waive` | GST_RETURN_APPROVE | waives a validation finding; mandatory justification note; waived findings stay in history and carry forward by code on re-prepare |
 | POST `/returns/{id}/file-confirmation` | GST_RETURN_FILE_STATUS_UPDATE | **the only path to FILED** — requires an official confirmation reference (blank 422) |
 
 ## GSTR-2B reconciliation

@@ -30,6 +30,15 @@ public class GstReturnValidation extends BaseEntity {
     @Column(nullable = false)
     private boolean resolved;
 
+    @Column(name = "resolved_note", length = 300)
+    private String resolvedNote;
+
+    @Column(name = "resolved_by")
+    private UUID resolvedBy;
+
+    @Column(name = "resolved_at")
+    private java.time.OffsetDateTime resolvedAt;
+
     public UUID getCompanyId() { return companyId; }
     public void setCompanyId(UUID v) { this.companyId = v; }
     public UUID getPeriodId() { return periodId; }
@@ -42,4 +51,10 @@ public class GstReturnValidation extends BaseEntity {
     public void setMessage(String v) { this.message = v; }
     public boolean isResolved() { return resolved; }
     public void setResolved(boolean v) { this.resolved = v; }
+    public String getResolvedNote() { return resolvedNote; }
+    public void setResolvedNote(String v) { this.resolvedNote = v; }
+    public UUID getResolvedBy() { return resolvedBy; }
+    public void setResolvedBy(UUID v) { this.resolvedBy = v; }
+    public java.time.OffsetDateTime getResolvedAt() { return resolvedAt; }
+    public void setResolvedAt(java.time.OffsetDateTime v) { this.resolvedAt = v; }
 }

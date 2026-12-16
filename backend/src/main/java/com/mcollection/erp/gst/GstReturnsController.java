@@ -53,6 +53,13 @@ public class GstReturnsController {
     @PreAuthorize("hasAuthority('" + Permissions.GST_RETURN_APPROVE + "')")
     public GstReturnPeriod approve(@PathVariable UUID id) { return returns.approve(id); }
 
+        public record WaiveRequest(String code, String note) {}
+
+    @PostMapping("/returns/{id}/waive")
+    public GstReturnPeriod waive(@PathVariable UUID id, @org.springframework.web.bind.annotation.RequestBody WaiveRequest req) {
+        return returns.waive(id, req.code(), req.note());
+    }
+
     @PostMapping("/returns/{id}/export")
     @PreAuthorize("hasAuthority('" + Permissions.GST_RETURN_EXPORT + "')")
     public Map<String, Object> export(@PathVariable UUID id) { return returns.export(id); }

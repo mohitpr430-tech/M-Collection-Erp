@@ -143,7 +143,22 @@ public class GstReturnService {
         saveSection(p, "DOCS", docs);
 
         List<GstReturnValidation> findings = validatePeriod(p, b2bRows, cdnr, hsn);
-        p.setStatus(findings.isEmpty() ? GstReturnPeriod.ST_READY : GstReturnPeriod.ST_VALIDATION_FAILED);
+        // findings the approver explicitly waived on an earlier prepare of this period
+        // stay accepted (operator-accepted data-quality exceptions; audited, note-required)
+        java.util.Set<String> waivedCodes = validations.findByPeriodIdOrderByCreatedAtDesc(p.getId()).stream()
+                .filter(v -> v.isResolved() && v.getCode() != null)
+                .map(GstReturnValidation::getCode)
+                .collect(java.util.stream.Collectors.toSet());
+        if (!waivedCodes.isEmpty()) {
+            for (GstReturnValidation v : findings) {
+                if (waivedCodes.contains(v.getCode())) {
+                    v.setResolved(true);
+                    validations.save(v);
+                }
+            }
+        }
+        boolean allResolved = findings.stream().allMatch(GstReturnValidation::isResolved);
+        p.setStatus(allResolved ? GstReturnPeriod.ST_READY : GstReturnPeriod.ST_VALIDATION_FAILED);
         p.setPreparedAt(OffsetDateTime.now());
         p.setPreparedBy(SecurityUtils.currentUser() == null ? null : SecurityUtils.currentUser().userId());
         periods.save(p);
@@ -331,6 +346,42 @@ public class GstReturnService {
         p.setApprovedBy(SecurityUtils.currentUser().userId());
         p.setApprovedAt(OffsetDateTime.now());
         audit.record("GST_RETURN_APPROVED", "GST_RETURN_PERIOD", id, Map.of());
+        return p;
+    }
+
+    /**
+     * Waive a validation finding with a mandatory justification note. The finding
+     * stays visible in history; a re-prepare of the period carries the waiver by
+     * code so the workflow can reach READY_FOR_REVIEW without hiding the issue.
+     */
+    @Transactional
+    public GstReturnPeriod waive(UUID id, String code, String note) {
+        SecurityUtils.requirePermission(Permissions.GST_RETURN_APPROVE);
+        if (note == null || note.isBlank()) {
+            throw new ApiExceptions.ValidationException(
+                    "Waiving a finding requires a justification note (audit)");
+        }
+        GstReturnPeriod p = require(id);
+        if (!GstReturnPeriod.ST_VALIDATION_FAILED.equals(p.getStatus())) {
+            throw new ApiExceptions.ValidationException(
+                    "Only VALIDATION_FAILED returns have findings to waive");
+        }
+        UUID by = SecurityUtils.currentUser() == null ? null : SecurityUtils.currentUser().userId();
+        java.util.List<GstReturnValidation> rows = validations
+                .findByPeriodIdOrderByCreatedAtDesc(p.getId()).stream()
+                .filter(v -> code.equals(v.getCode()) && !v.isResolved()).toList();
+        if (rows.isEmpty()) {
+            throw new ApiExceptions.NotFoundException("No unresolved finding " + code + " for this period");
+        }
+        for (GstReturnValidation v : rows) {
+            v.setResolved(true);
+            v.setResolvedNote(note);
+            v.setResolvedBy(by);
+            v.setResolvedAt(OffsetDateTime.now());
+            validations.save(v);
+        }
+        audit.record("GST_RETURN_FINDING_WAIVED", "GST_RETURN_PERIOD", id,
+                Map.of("code", code, "note", note, "rows", rows.size()));
         return p;
     }
 

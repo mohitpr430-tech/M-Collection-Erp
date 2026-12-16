@@ -2,6 +2,42 @@
 
 All notable changes to the M Collection ERP are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/) and versioning follows [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-16
+
+Phase 7 (double-entry finance & accounting) and Phase 8 (GST & tax management) delivered.
+
+### Phase 7 — Finance & accounting
+
+- **Foundation**: chart of accounts (system-critical protected, group accounts non-posting), flexible financial-year periods (lazy from finance settings, April-1 default; close/reopen permissioned + audited), finance settings with default account bindings and remappable source mappings
+- **Vouchers**: JV/PV/RV/CV/OB/EX/DEP with draft → pending approval → approved → posted lifecycle, separation of duties (creator ≠ approver ≠ poster), unbalanced rejection, idempotent posting, linked reversal vouchers
+- **General ledger**: immutable at the database level (UPDATE/DELETE trigger); every posted voucher writes balanced GL rows in one transaction
+- **Accounting outbox**: source events (POS checkout/COGS/verification/returns/cancellations, wholesale invoicing + fulfillment COGS, receipt verify/allocate/reverse, GRN, landed cost, supplier invoices/payments, purchase returns, credit notes, marketplace settlements, depreciation) posted exactly once via unique idempotency keys; retry → DEAD_LETTER → operator requeue; scheduler drains every 15 s with a deterministic manual drain endpoint
+- **Cash & bank**: cash/bank accounts (masked numbers only), contra transfers, bank charges/interest, CSV statement import with file+line duplicate detection, reconciliation with amount+date validation (imported statements never auto-post)
+- **Operations**: expense lifecycle (draft → approve → post → pay, creator ≠ approver), fixed assets with straight-line depreciation schedules and authorized monthly posting
+- **Views & reports**: subledgers reconciled against GL control accounts (AR/AP ageing with explicit difference reporting), trial balance (Σ Dr = Σ Cr asserted), P&L, balance sheet (prior-period retained earnings computed), direct cash flow, registers, day book, inventory-valuation and COGS reconciliation, dashboard
+- **Infra**: Flyway V17–V18; 15 ACCOUNTING permissions; ACCOUNTANT/FINANCE_VIEWER roles
+
+### Phase 8 — GST & tax management
+
+- **Configuration**: company GST profile + registrations with GSTIN mod-36 checksum validation; verification statuses kept honest (FORMAT_VALIDATED is never VERIFIED; VERIFIED requires an official confirmation reference)
+- **HSN**: master with format validation + product tax classification with effective dating (classification requires an existing HSN; missing/invalid-HSN reports; history preserved)
+- **Rate master**: draft → submit → approve (creator ≠ approver) → active lifecycle, effective from/until, IGST ≠ CGST+SGST validation, source references, audit logs
+- **Tax engine**: place-of-supply determination (B2B from the registered recipient state, B2C ship-to, exports zero-rated, UTGST substitution), CGST/SGST/IGST/cess split, HALF-UP scale-4 rounding (fixed a real bug: UTGST was wrongly added to IGST)
+- **Snapshots**: immutable per-line tax snapshots on every posted sale/purchase — future rate changes never rewrite history; HSN enrichment from the effective classification
+- **ITC**: input tax credit ledger from purchase tax postings, default PENDING_VERIFICATION (never auto-eligible), duplicate supplier invoices fail honestly and raise compliance issues
+- **Returns**: GSTR-1 (B2B/B2CS/HSN/DOC sections from posted snapshots) + GSTR-3B summary (tax paid pinned at zero until explicit records) with prepare → validate → approve → export workflow; FILED status only with an operator-attested official confirmation reference
+- **Reconciliation**: GSTR-2B import (file-hash duplicate 409) + matching (MATCHED / MISSING_IN_BOOKS / value/tax mismatches) with notes-required resolution
+- **Compliance**: issue dashboard (criticality, resolution notes); validation engine (GSTIN, HSN, rate, place-of-supply, component consistency)
+- **E-invoice / e-way bill**: honest frameworks — without IRP/GSP credentials the connectors report NOT_CONFIGURED; operator-attested official responses store IRN/EWB; nothing fabricated
+- **Infra**: Flyway V19–V20; 16 GST permissions; GST_OFFICER/GST_APPROVER roles; GST dashboard + 18 reports
+
+### Quality
+
+- Backend: `mvn verify` green on a fresh PostgreSQL (unit + E2E phases 1–8; 193 tests, 0 failures — see `docs/phase-8/TEST-REPORT.md`)
+- Frontend: build ✓, Vitest suites ✓; Finance + GST screens wired behind RBAC
+
+[1.2.0]: https://github.com/mohitpr430-tech/M-Collection-Erp/releases/tag/v1.2.0
+
 ## [1.1.0] - 2026-12-16
 
 Phase 3 (procurement), Phase 4 (retail POS), Phase 5 (wholesale) and Phase 6 (omnichannel integration platform) delivered.
@@ -66,7 +102,6 @@ Phase 3 (procurement), Phase 4 (retail POS), Phase 5 (wholesale) and Phase 6 (om
 - Backend: unit 56/56; E2E on a fresh PostgreSQL 17.12 — Phase 1 20/20, Phase 2 19/19, Phase 3 17/17, Phase 4 16/16, Phase 5 14/14, Phase 6 18/18
 - Frontend: tsc + vite production build green; Vitest 19/19
 
-[1.1.0]: https://github.com/mohitpr430-tech/M-Collection-Erp/releases/tag/v1.1.0
 
 ## [1.0.0] - 2026-12-16
 
