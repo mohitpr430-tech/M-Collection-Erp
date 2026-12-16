@@ -56,6 +56,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     { to: '/wholesale/returns', label: 'Returns & Credit Notes', icon: <Undo2 size={17} />, permission: 'WHOLESALE_ACCESS' },
     { to: '/integrations', label: 'Integrations', icon: <Landmark size={17} />, permission: 'INTEGRATION_ACCESS' },
     { to: '/finance', label: 'Finance', icon: <Calculator size={17} />, permission: 'ACCOUNTING_VIEW' },
+    { to: '/gst', label: 'GST', icon: <BadgeIndianRupee size={17} />, permission: 'GST_VIEW' },
     { to: '/users', label: 'Users', icon: <Users size={17} />, permission: 'USER_VIEW' },
     { to: '/roles', label: 'Roles', icon: <ShieldCheck size={17} />, permission: 'ROLE_VIEW' },
     { to: '/audit', label: 'Audit Log', icon: <History size={17} />, permission: 'AUDIT_VIEW' },

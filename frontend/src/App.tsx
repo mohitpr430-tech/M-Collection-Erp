@@ -67,6 +67,7 @@ import ReturnsPage from './pages/wholesale/ReturnsPage';
 import WholesaleDashboardPage from './pages/wholesale/WholesaleDashboardPage';
 import IntegrationsPage from './pages/integrations/IntegrationsPage';
 import FinancePage from './pages/accounting/FinancePage';
+import GstPage from './pages/gst/GstPage';
 import type { ReactNode } from 'react';
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -256,6 +257,8 @@ export function App() {
         <RequireAuth><RequirePermission permission="INTEGRATION_ACCESS"><IntegrationsPage /></RequirePermission></RequireAuth>} />
       <Route path="/finance" element={
         <RequireAuth><RequirePermission permission="ACCOUNTING_VIEW"><FinancePage /></RequirePermission></RequireAuth>} />
+      <Route path="/gst" element={
+        <RequireAuth><RequirePermission permission="GST_VIEW"><GstPage /></RequirePermission></RequireAuth>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

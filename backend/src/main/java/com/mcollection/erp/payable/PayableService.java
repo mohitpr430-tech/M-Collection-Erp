@@ -79,6 +79,9 @@ public class PayableService {
                 "invoiceNo", inv.getInvoiceNo(),
                 "docDate", java.time.LocalDate.now().toString(),
                 "amount", inv.getInvoiceAmount().toPlainString(),
+                "inputCgst", (inv.getInputCgst() == null ? BigDecimal.ZERO : inv.getInputCgst()).toPlainString(),
+                "inputSgst", (inv.getInputSgst() == null ? BigDecimal.ZERO : inv.getInputSgst()).toPlainString(),
+                "inputIgst", (inv.getInputIgst() == null ? BigDecimal.ZERO : inv.getInputIgst()).toPlainString(),
                 "supplierId", inv.getSupplierId().toString(),
                 "ref", inv.getInvoiceNo(),
                 "narration", "Supplier invoice " + inv.getInvoiceNo()));

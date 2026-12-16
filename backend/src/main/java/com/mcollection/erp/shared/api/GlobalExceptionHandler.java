@@ -72,6 +72,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiError> handleIntegrity(Exception ex, HttpServletRequest req) {
+        org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).warn(
+                "Data integrity violation on {} {}: {}", req.getMethod(), req.getRequestURI(),
+                ((org.springframework.dao.DataIntegrityViolationException) ex).getRootCause() == null ? ex.getMessage() : ((org.springframework.dao.DataIntegrityViolationException) ex).getRootCause().getMessage());
         return build(HttpStatus.CONFLICT, "CONSTRAINT_VIOLATION",
                 "The operation violates a data constraint (duplicate or reference issue).", req, null);
     }

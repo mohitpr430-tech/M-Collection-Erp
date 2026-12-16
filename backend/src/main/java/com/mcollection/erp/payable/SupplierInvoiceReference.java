@@ -50,6 +50,15 @@ public class SupplierInvoiceReference extends VersionedEntity {
     @Column(name = "advance_amount", nullable = false, precision = 19, scale = 4)
     private BigDecimal advanceAmount = BigDecimal.ZERO;
 
+    @Column(name = "input_cgst", nullable = false, precision = 19, scale = 4)
+    private BigDecimal inputCgst = BigDecimal.ZERO;
+
+    @Column(name = "input_sgst", nullable = false, precision = 19, scale = 4)
+    private BigDecimal inputSgst = BigDecimal.ZERO;
+
+    @Column(name = "input_igst", nullable = false, precision = 19, scale = 4)
+    private BigDecimal inputIgst = BigDecimal.ZERO;
+
     @Column(name = "credit_note_amount", nullable = false, precision = 19, scale = 4)
     private BigDecimal creditNoteAmount = BigDecimal.ZERO;
 
@@ -86,6 +95,12 @@ public class SupplierInvoiceReference extends VersionedEntity {
     public void setInvoiceAmount(BigDecimal invoiceAmount) { this.invoiceAmount = invoiceAmount; }
     public BigDecimal getAdvanceAmount() { return advanceAmount; }
     public void setAdvanceAmount(BigDecimal advanceAmount) { this.advanceAmount = advanceAmount; }
+    public BigDecimal getInputCgst() { return inputCgst; }
+    public void setInputCgst(BigDecimal v) { this.inputCgst = v; }
+    public BigDecimal getInputSgst() { return inputSgst; }
+    public void setInputSgst(BigDecimal v) { this.inputSgst = v; }
+    public BigDecimal getInputIgst() { return inputIgst; }
+    public void setInputIgst(BigDecimal v) { this.inputIgst = v; }
     public BigDecimal getCreditNoteAmount() { return creditNoteAmount; }
     public void setCreditNoteAmount(BigDecimal creditNoteAmount) { this.creditNoteAmount = creditNoteAmount; }
     public BigDecimal getPaidAmount() { return paidAmount; }

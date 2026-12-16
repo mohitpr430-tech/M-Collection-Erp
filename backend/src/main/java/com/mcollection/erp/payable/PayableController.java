@@ -36,7 +36,9 @@ public class PayableController {
                                        java.util.UUID grnId, java.math.BigDecimal invoiceAmount,
                                        java.math.BigDecimal advanceAmount,
                                        java.math.BigDecimal creditNoteAmount,
-                                       String paymentTerms, String notes) {}
+                                       String paymentTerms, String notes,
+                                       java.math.BigDecimal inputCgst, java.math.BigDecimal inputSgst,
+                                       java.math.BigDecimal inputIgst) {}
 
     public record VoidRequest(String reason) {}
 
@@ -69,6 +71,9 @@ public class PayableController {
         inv.setCreditNoteAmount(req.creditNoteAmount());
         inv.setPaymentTerms(req.paymentTerms());
         inv.setNotes(req.notes());
+        inv.setInputCgst(req.inputCgst() == null ? java.math.BigDecimal.ZERO : req.inputCgst());
+        inv.setInputSgst(req.inputSgst() == null ? java.math.BigDecimal.ZERO : req.inputSgst());
+        inv.setInputIgst(req.inputIgst() == null ? java.math.BigDecimal.ZERO : req.inputIgst());
         return toMap(service.createInvoice(inv));
     }
 

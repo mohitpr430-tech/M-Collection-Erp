@@ -189,6 +189,24 @@ public final class Permissions {
     public static final String FINANCIAL_REPORT_VIEW = "FINANCIAL_REPORT_VIEW";
     public static final String ACCOUNTING_PERIOD_CLOSE = "ACCOUNTING_PERIOD_CLOSE";
     public static final String ACCOUNTING_PERIOD_REOPEN = "ACCOUNTING_PERIOD_REOPEN";
+
+    // GST (Phase 8)
+    public static final String GST_VIEW = "GST_VIEW";
+    public static final String GST_CONFIGURATION_MANAGE = "GST_CONFIGURATION_MANAGE";
+    public static final String GST_REGISTRATION_MANAGE = "GST_REGISTRATION_MANAGE";
+    public static final String GST_HSN_MANAGE = "GST_HSN_MANAGE";
+    public static final String GST_RATE_MANAGE = "GST_RATE_MANAGE";
+    public static final String GST_RATE_APPROVE = "GST_RATE_APPROVE";
+    public static final String GST_INVOICE_VIEW = "GST_INVOICE_VIEW";
+    public static final String GST_RETURN_PREPARE = "GST_RETURN_PREPARE";
+    public static final String GST_RETURN_APPROVE = "GST_RETURN_APPROVE";
+    public static final String GST_RETURN_EXPORT = "GST_RETURN_EXPORT";
+    public static final String GST_RETURN_FILE_STATUS_UPDATE = "GST_RETURN_FILE_STATUS_UPDATE";
+    public static final String GST_RECONCILIATION_MANAGE = "GST_RECONCILIATION_MANAGE";
+    public static final String GST_EINVOICE_MANAGE = "GST_EINVOICE_MANAGE";
+    public static final String GST_EWAYBILL_MANAGE = "GST_EWAYBILL_MANAGE";
+    public static final String GST_COMPLIANCE_VIEW = "GST_COMPLIANCE_VIEW";
+    public static final String GST_COMPLIANCE_RESOLVE = "GST_COMPLIANCE_RESOLVE";
     // AUDIT / SYSTEM / CORE
     public static final String AUDIT_VIEW = "AUDIT_VIEW";
     public static final String SETTINGS_VIEW = "SETTINGS_VIEW";

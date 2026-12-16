@@ -33,16 +33,19 @@ public class AccountingPostingEngine {
     private final FinanceSettingsService settings;
     private final CompanyRepository companies;
     private final JdbcTemplate jdbc;
+    private final com.mcollection.erp.gst.GstSnapshotService snapshotService;
 
     public AccountingPostingEngine(AccountingEventRepository events, JournalService journals,
                                    ChartOfAccountRepository accounts, FinanceSettingsService settings,
-                                   CompanyRepository companies, JdbcTemplate jdbc) {
+                                   CompanyRepository companies, JdbcTemplate jdbc,
+                                   com.mcollection.erp.gst.GstSnapshotService snapshotService) {
         this.events = events;
         this.journals = journals;
         this.accounts = accounts;
         this.settings = settings;
         this.companies = companies;
         this.jdbc = jdbc;
+        this.snapshotService = snapshotService;
     }
 
     /**
@@ -93,6 +96,9 @@ public class AccountingPostingEngine {
         e.setVoucherId(voucher.getId());
         e.setProcessedAt(java.time.OffsetDateTime.now());
         events.save(e);
+        // Phase 8: capture the immutable GST snapshot / ITC / adjustment record
+        // inside the same transaction (UNIQUE(source_type, source_id) → exactly-once)
+        snapshotService.capture(sourceType, e.getSourceId(), eventType, p, voucher.getId());
         return voucher.getId();
     }
 
@@ -216,10 +222,26 @@ public class AccountingPostingEngine {
                                 "GRN clearing (goods received, not invoiced)"));
             }
             case "SUPPLIER_INVOICE/RECORDED" -> {
+                // Phase 8: with a preserved tax breakdown the entry splits
+                // net (clearing) + input GST; without it, Phase 7 behavior holds.
+                BigDecimal cgst = bd(p.get("inputCgst"));
+                BigDecimal sgst = bd(p.get("inputSgst"));
+                BigDecimal igst = bd(p.get("inputIgst"));
+                BigDecimal tax = cgst.add(sgst).add(igst);
+                BigDecimal gross = bd(p.get("amount"));
+                if (tax.signum() > 0 && gross.subtract(tax).signum() > 0) {
+                    return List.of(
+                            new SlotLine("D", "CLEARING", gross.subtract(tax), null,
+                                    "Supplier invoice net " + str(p.get("invoiceNo"))),
+                            new SlotLine("D", "IN_CGST", cgst, null, "Input CGST"),
+                            new SlotLine("D", "IN_SGST", sgst, null, "Input SGST"),
+                            new SlotLine("D", "IN_IGST", igst, null, "Input IGST"),
+                            new SlotLine("C", "AP", gross, null, "Accounts payable"));
+                }
                 return List.of(
-                        new SlotLine("D", "CLEARING", bd(p.get("amount")), null,
+                        new SlotLine("D", "CLEARING", gross, null,
                                 "Supplier invoice " + str(p.get("invoiceNo"))),
-                        new SlotLine("C", "AP", bd(p.get("amount")), null, "Accounts payable"));
+                        new SlotLine("C", "AP", gross, null, "Accounts payable"));
             }
             case "SUPPLIER_INVOICE/VOIDED" -> {
                 return List.of(
