@@ -291,6 +291,7 @@ public class WholesaleReturnService {
                 "cgst", taxAdj.toPlainString(), "sgst", java.math.BigDecimal.ZERO.toPlainString(),
                 "igst", java.math.BigDecimal.ZERO.toPlainString(),
                 "total", cn.getAmount().toPlainString(),
+                "cogs", restockTotal.toPlainString(),
                 "ref", cn.getCreditNo(),
                 "narration", "Credit note " + cn.getCreditNo() + " (return " + r.getReturnNo() + ")"));
         r.setStatus(WholesaleReturn.ST_POSTED);

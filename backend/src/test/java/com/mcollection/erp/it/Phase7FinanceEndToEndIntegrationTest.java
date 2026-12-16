@@ -226,11 +226,13 @@ class Phase7FinanceEndToEndIntegrationTest extends AbstractPostgresIntegrationTe
     @Order(3)
     void openingBalance_unbalancedGuards_sod_glImmutability() {
         // opening balance voucher: Dr cash 50000 / Cr owner capital 50000
+        BigDecimal cashBeforeOb = glBalance("1010");
         postedVoucherId = postVoucher("OB", "2026-12-10", "Opening balances — capital introduced",
                 List.of(new String[]{"1010", "50000", "", "Opening cash"},
                         new String[]{"3100", "", "50000", "Owner capital"}),
                 "OB-1");
-        assertEquals(0, new BigDecimal("50000").compareTo(glBalance("1010")), "cash GL = 50000");
+        assertEquals(0, glBalance("1010").subtract(cashBeforeOb).compareTo(new BigDecimal("50000")),
+                "cash GL +50000 (delta vs earlier suites' postings)");
         assertEquals(0, new BigDecimal("-50000").compareTo(glBalance("3100")), "capital credit-normal");
 
         // unbalanced draft cannot be submitted
@@ -356,6 +358,7 @@ class Phase7FinanceEndToEndIntegrationTest extends AbstractPostgresIntegrationTe
         assertEquals(0, new BigDecimal("2000").compareTo(glBalance("1040").subtract(invBefore)));
 
         // supplier invoice → clearing moves to AP
+        BigDecimal apBeforeInvoice = glBalance("2010");
         TestHttp.Response sinv = TestHttp.post(base() + "/supplier-invoices", adminToken, Map.of(
                 "supplierId", supplierId, "invoiceNo", "SINV-P7-1",
                 "invoiceAmount", 2000, "poId", poId), "SINV-P7-1");
@@ -363,7 +366,8 @@ class Phase7FinanceEndToEndIntegrationTest extends AbstractPostgresIntegrationTe
         String sinvVoucher = drainToVoucher("SUPPLIER_INVOICE",
                 UUID.fromString(sinv.jsonMap().get("id").toString()), "RECORDED");
         assertNotNull(sinvVoucher);
-        assertEquals(0, new BigDecimal("2000").compareTo(glBalance("2010").negate()), "AP credit 2000");
+        assertEquals(0, glBalance("2010").subtract(apBeforeInvoice).compareTo(new BigDecimal("-2000")),
+                "AP credit 2000 (delta)");
 
         // supplier payment 2000 → Dr AP / Cr bank + signed ledger row
         BigDecimal apBefore = glBalance("2010");
@@ -387,6 +391,10 @@ class Phase7FinanceEndToEndIntegrationTest extends AbstractPostgresIntegrationTe
     @Test
     @Order(6)
     void posAccounting_cashSale_cogs_exactlyOnce() {
+        // pin POS tax settings — earlier suites may leave GST enabled; this suite
+        // asserts exact totals, so run with GST disabled (grand = Σ master prices)
+        assertEquals(200, TestHttp.put(base() + "/pos/settings", adminToken,
+                Map.of("gstEnabled", false, "pricesTaxInclusive", false)).status());
         // cart 2 pairs @ master 1000 → CASH
         TestHttp.Response cart = TestHttp.post(base() + "/pos/carts", adminToken, Map.of(
                 "warehouseId", warehouseId, "terminalId", terminalId,
@@ -531,6 +539,7 @@ class Phase7FinanceEndToEndIntegrationTest extends AbstractPostgresIntegrationTe
         assertEquals(0, grand.compareTo(glBalance("1030").subtract(arBefore)), "AR = invoice grand total");
 
         // receipt verify → advance; allocate → AR
+        BigDecimal advBefore = glBalance("2020");
         TestHttp.Response receipt = TestHttp.post(base() + "/receivables/collections", adminToken,
                 Map.of("customerId", customerId, "amount", grand, "method", "CASH",
                         "referenceNo", "RCPT-P7-1"), "P7-RCP-1");
@@ -540,7 +549,8 @@ class Phase7FinanceEndToEndIntegrationTest extends AbstractPostgresIntegrationTe
                 adminToken, Map.of("approve", true)).status());
         String rVoucher = drainToVoucher("CUSTOMER_RECEIPT", UUID.fromString(receiptId), "VERIFIED");
         assertNotNull(rVoucher);
-        assertEquals(0, grand.compareTo(glBalance("2020").negate()), "advances credited");
+        assertEquals(0, glBalance("2020").subtract(advBefore).compareTo(grand.negate()),
+                "advances credited (delta)");
 
         assertEquals(200, TestHttp.post(base() + "/receivables/collections/" + receiptId + "/allocate",
                 adminToken, Map.of("lines", List.of(Map.of("invoiceId", invoiceId, "amount", grand))))
@@ -549,13 +559,13 @@ class Phase7FinanceEndToEndIntegrationTest extends AbstractPostgresIntegrationTe
         assertNotNull(aVoucher);
         assertEquals(0, BigDecimal.ZERO.compareTo(glBalance("1030").subtract(arBefore)),
                 "AR cleared by the allocation");
-        assertEquals(0, BigDecimal.ZERO.compareTo(glBalance("2020")), "advances back to zero");
+        assertEquals(0, glBalance("2020").compareTo(advBefore), "advances back to pre-receipt level");
 
         // wholesale return 2 units → approve → post (credit note) → accounting
         TestHttp.Response invView = TestHttp.get(base() + "/wholesale/orders/invoices/" + invoiceId,
                 adminToken);
         assertEquals(200, invView.status(), invView.body());
-        String invoiceItemId = ((List<?>) invView.jsonMap().get("lines")).stream()
+        String invoiceItemId = ((List<?>) invView.jsonMap().get("items")).stream()
                 .map(l -> (Map<?, ?>) l).findFirst().map(l -> l.get("id").toString()).orElseThrow();
         TestHttp.Response ret = TestHttp.post(base() + "/wholesale/returns?invoiceId=" + invoiceId,
                 adminToken, Map.of("reason", "Damaged in transit", "lines",
@@ -601,6 +611,10 @@ class Phase7FinanceEndToEndIntegrationTest extends AbstractPostgresIntegrationTe
         String id = exp.jsonMap().get("id").toString();
 
         BigDecimal apBefore = glBalance("2010");
+        BigDecimal rentBefore = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(e.debit),0) FROM general_ledger_entries e
+                JOIN chart_of_accounts a ON a.id = e.account_id WHERE a.code='5201'
+                """, BigDecimal.class);
         // draft cannot post directly
         assertEquals(422, TestHttp.post(base() + "/accounting/expenses/" + id + "/post",
                 accountantToken, null).status());
@@ -618,10 +632,11 @@ class Phase7FinanceEndToEndIntegrationTest extends AbstractPostgresIntegrationTe
         assertEquals(200, posted.status(), posted.body());
         assertEquals(0, new BigDecimal("10000").compareTo(apBefore.subtract(glBalance("2010"))),
                 "AP increased by unpaid expense");
-        assertEquals(0, new BigDecimal("10000").compareTo(jdbc.queryForObject("""
+        assertEquals(0, jdbc.queryForObject("""
                 SELECT COALESCE(SUM(e.debit),0) FROM general_ledger_entries e
                 JOIN chart_of_accounts a ON a.id = e.account_id WHERE a.code='5201'
-                """, BigDecimal.class)), "rent expense debited");
+                """, BigDecimal.class).subtract(rentBefore).compareTo(new BigDecimal("10000")),
+                "rent expense debited (delta)");
 
         // duplicate post → 409
         assertEquals(409, TestHttp.post(base() + "/accounting/expenses/" + id + "/post",
@@ -697,14 +712,19 @@ class Phase7FinanceEndToEndIntegrationTest extends AbstractPostgresIntegrationTe
                 "bank funded by the contra transfer");
 
         // bank charge posted directly against the bank GL
+        BigDecimal chargesBefore = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(e.debit),0) FROM general_ledger_entries e
+                JOIN chart_of_accounts a ON a.id = e.account_id WHERE a.code='5210'
+                """, BigDecimal.class);
         TestHttp.Response chg = TestHttp.post(base() + "/accounting/bank-accounts/" + bankAcctId
                 + "/charges", adminToken, Map.of("amount", 118, "date", "2026-12-13",
                 "narration", "NEFT charges"));
         assertEquals(200, chg.status(), chg.body());
-        assertEquals(0, new BigDecimal("118").compareTo(jdbc.queryForObject("""
+        assertEquals(0, jdbc.queryForObject("""
                 SELECT COALESCE(SUM(e.debit),0) FROM general_ledger_entries e
                 JOIN chart_of_accounts a ON a.id = e.account_id WHERE a.code='5210'
-                """, BigDecimal.class)), "bank charges expense posted");
+                """, BigDecimal.class).subtract(chargesBefore).compareTo(new BigDecimal("118")),
+                "bank charges expense posted (delta)");
 
         // statement import + duplicate detection
         String csv = "date,description,reference,amount\n"

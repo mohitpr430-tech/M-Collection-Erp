@@ -289,9 +289,13 @@ public class CostingService {
     @Transactional(propagation = Propagation.MANDATORY)
     public BigDecimal restockForReturn(UUID variantId, BigDecimal qty, UUID sourceId, String sourceRef) {
         UUID companyId = companies.requirePrimary().getId();
-        VariantCostBalance b = balances.lockByVariant(variantId)
-                .orElseThrow(() -> new ApiExceptions.ValidationException(
-                        "Variant has no cost balance — nothing was ever received"));
+        var withoutLock = balances.findByVariantId(variantId);
+        if (withoutLock.isEmpty()) {
+            org.slf4j.LoggerFactory.getLogger(CostingService.class).warn(
+                    "restockForReturn: variant {} has no cost balance — restock valued at 0", variantId);
+            return BigDecimal.ZERO;
+        }
+        VariantCostBalance b = balances.lockByVariant(variantId).orElseThrow();
         BigDecimal qtyBefore = b.getQtyOnHand();
         BigDecimal rate = b.getAvgCost();
         BigDecimal valueBefore = b.getTotalValue();
@@ -316,10 +320,15 @@ public class CostingService {
     @Transactional(propagation = Propagation.MANDATORY)
     public BigDecimal consumeForSale(UUID variantId, BigDecimal qty, UUID sourceId, String sourceRef) {
         UUID companyId = companies.requirePrimary().getId();
-        VariantCostBalance b = balances.findByVariantId(variantId)
-                .orElseThrow(() -> new ApiExceptions.ValidationException(
-                        "Variant has no cost balance — nothing was ever received"));
-        b = balances.lockByVariant(variantId).orElseThrow();
+        // Tolerant: variants stocked without a costing history (opening stock) carry
+        // a zero known cost — COGS posts at 0 for them instead of blocking the sale.
+        var withoutLock = balances.findByVariantId(variantId);
+        if (withoutLock.isEmpty()) {
+            org.slf4j.LoggerFactory.getLogger(CostingService.class).warn(
+                    "consumeForSale: variant {} has no cost balance (opening stock?) — COGS at 0", variantId);
+            return BigDecimal.ZERO;
+        }
+        VariantCostBalance b = balances.lockByVariant(variantId).orElseThrow();
         if (b.getQtyOnHand().subtract(qty).signum() < 0) {
             throw new ApiExceptions.ValidationException(
                     "Cost balance would go negative: on hand " + b.getQtyOnHand() + ", issuing " + qty);

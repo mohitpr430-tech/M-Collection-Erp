@@ -204,7 +204,9 @@ public class AccountingPostingEngine {
                         new SlotLine("D", "OUT_CGST", bd(p.get("cgst")), null, "Output CGST reversal"),
                         new SlotLine("D", "OUT_SGST", bd(p.get("sgst")), null, "Output SGST reversal"),
                         new SlotLine("D", "OUT_IGST", bd(p.get("igst")), null, "Output IGST reversal"),
-                        new SlotLine("C", "AR", bd(p.get("total")), null, "Credit note applied to AR"));
+                        new SlotLine("C", "AR", bd(p.get("total")), null, "Credit note applied to AR"),
+                        new SlotLine("D", "INVENTORY", bd(p.get("cogs")), null, "Restock at current cost"),
+                        new SlotLine("C", "COGS", bd(p.get("cogs")), null, "COGS reversal"));
             }
             case "GRN/POSTED", "LANDED_COST/POSTED" -> {
                 return List.of(
