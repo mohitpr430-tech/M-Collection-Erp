@@ -1,0 +1,4 @@
+# DEPLOYMENT GUIDE (Phase 6)
+
+1. Backup DB. 2. Deploy backend — Flyway applies V14 (integration tables) + V15 (17 permissions, INTEGRATION_MANAGER role, WEBSITE channel seed). 3. Set `MC_INTEGRATION_MASTER_KEY` (base64, 32 bytes) in the environment — REQUIRED before storing credentials in production; without it a dev key is generated into `integration_master_keys` (documented fallback). 4. Deploy frontend (new /integrations route, INTEGRATION_ACCESS-gated). 5. Create channels, set credentials (write-only), run Connection Test — a channel is CONNECTED only after a passing test. 6. Share the webhook URL `/api/v1/public/webhooks/{code}/events` + the signing scheme with the website team; deliveries appear in Webhook Events. 7. Schedule INVENTORY_SYNC/RECONCILE jobs per channel.
+Rollback: redeploy prior images (V14/V15 tables are ignored by old code); drop V14/V15 tables only if necessary and never during live trading; prefer the pre-deploy dump.

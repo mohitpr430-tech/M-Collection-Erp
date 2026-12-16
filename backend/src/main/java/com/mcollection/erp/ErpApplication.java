@@ -13,6 +13,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
  * Authorization is enforced server-side via method security (@PreAuthorize).
  */
 @SpringBootApplication
+@org.springframework.scheduling.annotation.EnableScheduling
 @EnableMethodSecurity
 @EnableConfigurationProperties(AppProperties.class)
 public class ErpApplication {

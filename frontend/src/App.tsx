@@ -56,6 +56,16 @@ import SaleReturnPage, { default as ReturnsListPage } from './pages/pos/SalesRet
 import ShiftsPage from './pages/pos/ShiftsPage';
 import ReportsPage from './pages/pos/ReportsPage';
 import PosSettingsPage from './pages/pos/PosSettingsPage';
+import CustomersPage from './pages/wholesale/CustomersPage';
+import PriceListsPage from './pages/wholesale/PriceListsPage';
+import QuotationsPage from './pages/wholesale/QuotationsPage';
+import OrdersPage from './pages/wholesale/OrdersPage';
+import WholesaleInvoicesPage from './pages/wholesale/WholesaleInvoicesPage';
+import CollectionsPage from './pages/wholesale/CollectionsPage';
+import OutstandingPage from './pages/wholesale/OutstandingPage';
+import ReturnsPage from './pages/wholesale/ReturnsPage';
+import WholesaleDashboardPage from './pages/wholesale/WholesaleDashboardPage';
+import IntegrationsPage from './pages/integrations/IntegrationsPage';
 import type { ReactNode } from 'react';
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -220,6 +230,29 @@ export function App() {
         <RequireAuth><RequirePermission permission="POS_ACCESS"><ReportsPage /></RequirePermission></RequireAuth>} />
       <Route path="/pos/settings" element={
         <RequireAuth><RequirePermission permission="POS_ACCESS"><PosSettingsPage /></RequirePermission></RequireAuth>} />
+      {/* -------- Phase 5 wholesale -------- */}
+      <Route path="/wholesale" element={
+        <RequireAuth><RequirePermission permission="WHOLESALE_ACCESS"><WholesaleDashboardPage /></RequirePermission></RequireAuth>} />
+      <Route path="/wholesale/customers" element={
+        <RequireAuth><RequirePermission permission="WHOLESALE_ACCESS"><CustomersPage /></RequirePermission></RequireAuth>} />
+      <Route path="/wholesale/price-lists" element={
+        <RequireAuth><RequirePermission permission="PRICE_LIST_VIEW"><PriceListsPage /></RequirePermission></RequireAuth>} />
+      <Route path="/wholesale/quotations" element={
+        <RequireAuth><RequirePermission permission="WHOLESALE_ACCESS"><QuotationsPage /></RequirePermission></RequireAuth>} />
+      <Route path="/wholesale/orders" element={
+        <RequireAuth><RequirePermission permission="WHOLESALE_ACCESS"><OrdersPage /></RequirePermission></RequireAuth>} />
+      <Route path="/wholesale/orders/:id" element={
+        <RequireAuth><RequirePermission permission="WHOLESALE_ACCESS"><OrdersPage /></RequirePermission></RequireAuth>} />
+      <Route path="/wholesale/invoices" element={
+        <RequireAuth><RequirePermission permission="WHOLESALE_ACCESS"><WholesaleInvoicesPage /></RequirePermission></RequireAuth>} />
+      <Route path="/wholesale/collections" element={
+        <RequireAuth><RequirePermission permission="WHOLESALE_ACCESS"><CollectionsPage /></RequirePermission></RequireAuth>} />
+      <Route path="/wholesale/outstanding" element={
+        <RequireAuth><RequirePermission permission="WHOLESALE_ACCESS"><OutstandingPage /></RequirePermission></RequireAuth>} />
+      <Route path="/wholesale/returns" element={
+        <RequireAuth><RequirePermission permission="WHOLESALE_ACCESS"><ReturnsPage /></RequirePermission></RequireAuth>} />
+      <Route path="/integrations" element={
+        <RequireAuth><RequirePermission permission="INTEGRATION_ACCESS"><IntegrationsPage /></RequirePermission></RequireAuth>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

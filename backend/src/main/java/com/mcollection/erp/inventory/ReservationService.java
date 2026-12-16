@@ -2,6 +2,7 @@ package com.mcollection.erp.inventory;
 
 import com.mcollection.erp.audit.AuditService;
 import com.mcollection.erp.company.CompanyRepository;
+import com.mcollection.erp.identity.security.AppUserPrincipal;
 import com.mcollection.erp.identity.security.SecurityUtils;
 import com.mcollection.erp.shared.api.ApiExceptions;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -73,7 +74,12 @@ public class ReservationService {
             throw new ApiExceptions.ValidationException("expiryDays must be 0-365");
         }
         if (expiryDays > 0) r.setExpiresAt(OffsetDateTime.now().plusDays(expiryDays));
-        r.setCreatedBy(SecurityUtils.requireUser().userId());
+        // created_by is nullable BY DESIGN (V6): system-initiated reservations
+        // (signed webhook imports) have no user principal — the channel HMAC
+        // signature is their authentication. HTTP endpoints are RBAC-guarded
+        // at the controller layer; audit rows keep their (nullable) actor.
+        AppUserPrincipal actor = SecurityUtils.currentUser();
+        r.setCreatedBy(actor == null ? null : actor.userId());
         reservations.save(r);
         posting.adjustReserved(r.getCompanyId(), warehouseId, locationId, variantId, qty,
                 "RESERVATION_CREATED", r.getId());

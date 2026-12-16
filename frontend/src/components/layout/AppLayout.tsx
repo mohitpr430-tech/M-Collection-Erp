@@ -6,6 +6,7 @@ import {
   Warehouse, Boxes, ScanBarcode,
   Truck, ClipboardList, ShoppingCart, PackageCheck, ReceiptText, Calculator, Undo2,
   ScanBarcode as ScanIcon, ReceiptIndianRupee, HandCoins, BadgeIndianRupee, Settings2,
+  FileQuestion, PackageSearch, Landmark,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { authApi } from '../../api/auth';
@@ -44,6 +45,16 @@ export function AppLayout({ children }: { children: ReactNode }) {
     { to: '/pos/shifts', label: 'Cash Register', icon: <HandCoins size={17} />, permission: 'POS_ACCESS' },
     { to: '/pos/reports', label: 'Sales Reports', icon: <BadgeIndianRupee size={17} />, permission: 'POS_ACCESS' },
     { to: '/pos/settings', label: 'POS Settings', icon: <Settings2 size={17} />, permission: 'POS_ACCESS' },
+    { to: '/wholesale', label: 'Wholesale', icon: <Building2 size={17} />, permission: 'WHOLESALE_ACCESS' },
+    { to: '/wholesale/customers', label: 'Customers', icon: <Building2 size={17} />, permission: 'WHOLESALE_ACCESS' },
+    { to: '/wholesale/price-lists', label: 'Price Lists', icon: <Tags size={17} />, permission: 'PRICE_LIST_VIEW' },
+    { to: '/wholesale/quotations', label: 'Quotations', icon: <FileQuestion size={17} />, permission: 'WHOLESALE_ACCESS' },
+    { to: '/wholesale/orders', label: 'Sales Orders', icon: <PackageSearch size={17} />, permission: 'WHOLESALE_ACCESS' },
+    { to: '/wholesale/invoices', label: 'Wholesale Invoices', icon: <ReceiptText size={17} />, permission: 'WHOLESALE_ACCESS' },
+    { to: '/wholesale/collections', label: 'Collections', icon: <Landmark size={17} />, permission: 'WHOLESALE_ACCESS' },
+    { to: '/wholesale/outstanding', label: 'Receivables', icon: <ReceiptIndianRupee size={17} />, permission: 'WHOLESALE_ACCESS' },
+    { to: '/wholesale/returns', label: 'Returns & Credit Notes', icon: <Undo2 size={17} />, permission: 'WHOLESALE_ACCESS' },
+    { to: '/integrations', label: 'Integrations', icon: <Landmark size={17} />, permission: 'INTEGRATION_ACCESS' },
     { to: '/users', label: 'Users', icon: <Users size={17} />, permission: 'USER_VIEW' },
     { to: '/roles', label: 'Roles', icon: <ShieldCheck size={17} />, permission: 'ROLE_VIEW' },
     { to: '/audit', label: 'Audit Log', icon: <History size={17} />, permission: 'AUDIT_VIEW' },

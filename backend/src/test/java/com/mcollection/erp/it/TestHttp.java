@@ -91,6 +91,21 @@ public final class TestHttp {
         }
     }
 
+    /** Raw-body POST with arbitrary headers and NO auth — for signed webhook intake. */
+    public static Response postRaw(String url, java.util.Map<String, String> headers, String rawBody) {
+        try {
+            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(url));
+            b.header("Content-Type", "application/json");
+            b.header("Accept", "application/json");
+            for (var e : headers.entrySet()) b.header(e.getKey(), e.getValue());
+            b = b.method("POST", HttpRequest.BodyPublishers.ofString(rawBody, StandardCharsets.UTF_8));
+            HttpResponse<String> res = CLIENT.send(b.build(), HttpResponse.BodyHandlers.ofString());
+            return new Response(res.statusCode(), res.body());
+        } catch (Exception e) {
+            throw new RuntimeException("POST " + url + " failed: " + e.getMessage(), e);
+        }
+    }
+
     public static Response get(String url, String token) {
         return request("GET", url, token, null);
     }

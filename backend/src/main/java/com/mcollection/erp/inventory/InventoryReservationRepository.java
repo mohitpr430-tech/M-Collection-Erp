@@ -11,6 +11,8 @@ import java.util.UUID;
 
 public interface InventoryReservationRepository extends JpaRepository<InventoryReservation, UUID> {
 
+    List<InventoryReservation> findBySourceAndReferenceOrderIdAndStatus(String source, String referenceOrderId, String status);
+
     Optional<InventoryReservation> findFirstByCompanyIdAndSourceAndReferenceOrderIdAndStatusOrderByCreatedAtAsc(
             UUID companyId, String source, String referenceOrderId, String status);
 
