@@ -84,7 +84,7 @@ export function AttributePage() {
 }
 
 const act: React.CSSProperties = { background: 'none', border: 'none', color: 'var(--blue)', cursor: 'pointer', fontSize: 'var(--text-sm)', fontWeight: 600, padding: '2px 6px' };
-const chip: React.CSSProperties = { display: 'inline-block', background: '#f1f5f9', borderRadius: 999, padding: '2px 8px', fontSize: 'var(--text-xs)', margin: '0 4px 4px 0' };
+const chip: React.CSSProperties = { display: 'inline-block', background: 'rgba(148, 163, 184, 0.12)', color: 'var(--ink-secondary)', border: '1px solid var(--border)', borderRadius: 999, padding: '2px 8px', fontSize: 'var(--text-xs)', margin: '0 4px 4px 0' };
 
 function AttributeModal({ title, attribute, onClose, onDone }: {
   title: string; attribute?: AttributeView; onClose: () => void; onDone: () => void;

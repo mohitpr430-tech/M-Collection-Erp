@@ -199,7 +199,7 @@ export function ProductDetailPage() {
             {media.data?.map((m: MediaView) => (
               <figure key={m.id} className="card" style={{ padding: 10, margin: 0 }}>
                 <img src={mediaApi.rawUrl(m.id)} alt={m.fileName} loading="lazy"
-                  style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 'var(--radius-md)', background: '#f1f5f9' }} />
+                  style={{ width: '100%', height: 120, objectFit: 'cover', borderRadius: 'var(--radius-md)', background: 'rgba(17, 26, 41, 0.8)' }} />
                 <figcaption style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)', marginTop: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   {m.main ? '★ main' : `#${m.sortOrder}`}
                   <span>

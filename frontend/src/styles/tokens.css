@@ -1,40 +1,57 @@
 /*
- * M COLLECTION ERP — design tokens.
- * Source: §19 design language + approved owner mockups (navy sidebar, white workspace).
+ * M COLLECTION ERP — Master Enterprise Black Glassmorphism Design Tokens
  */
 :root {
-  /* colors */
-  --navy: #17365d;
-  --navy-700: #1e4471;
-  --navy-600: #24507f;
-  --blue: #2563eb;
-  --blue-hover: #1d4fd8;
-  --blue-soft: #eff4ff;
-  --workspace: #f8fafc;
-  --surface: #ffffff;
-  --ink: #0f172a;
-  --ink-secondary: #475569;
-  --ink-muted: #94a3b8;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --success: #16a34a;
-  --success-soft: #eaf7ef;
-  --warning: #d97706;
-  --warning-soft: #fdf3e7;
-  --danger: #dc2626;
-  --danger-soft: #fdecec;
+  color-scheme: dark;
 
-  /* typography */
-  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  /* Core Black & Graphite Palette */
+  --bg-primary: #05070B;
+  --bg-secondary: #090D14;
+  --bg-sidebar: #080D16;
+  --bg-card: rgba(13, 20, 32, 0.78);
+  --bg-elevated: rgba(17, 26, 41, 0.90);
+
+  /* Semantic Surface & Accent Aliases (preserves compatibility across all 50+ ERP screens) */
+  --workspace: #05070B;
+  --surface: #0D1420;
+  --surface-elevated: #111A29;
+  --navy: #F8FAFC;
+  --navy-700: #111A29;
+  --navy-600: #162236;
+  --blue: #1769FF;
+  --blue-hover: #238BFF;
+  --blue-glow: #38BDF8;
+  --blue-soft: rgba(23, 105, 255, 0.16);
+
+  /* Typography Colors */
+  --ink: #F8FAFC;
+  --ink-secondary: #A8B7C8;
+  --ink-muted: #718096;
+
+  /* Borders */
+  --border: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.24);
+  --border-focus: rgba(35, 139, 255, 0.65);
+
+  /* Status Colors */
+  --success: #10B981;
+  --success-soft: rgba(16, 185, 129, 0.14);
+  --warning: #F59E0B;
+  --warning-soft: rgba(245, 158, 11, 0.14);
+  --danger: #F43F5E;
+  --danger-soft: rgba(244, 63, 94, 0.15);
+
+  /* Typography */
+  --font-sans: 'Roboto', 'Segoe UI Variable', 'Segoe UI', Arial, sans-serif;
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
   --text-md: 0.875rem;
-  --text-lg: 1rem;
-  --text-xl: 1.125rem;
-  --text-2xl: clamp(1.25rem, 2.2vw, 1.5rem);
-  --text-hero: clamp(1.6rem, 4vw, 2.1rem);
+  --text-lg: 1.0625rem;
+  --text-xl: 1.25rem;
+  --text-2xl: clamp(1.45rem, 2.2vw, 1.85rem);
+  --text-hero: clamp(2rem, 3.5vw, 2.5rem);
 
-  /* spacing scale */
+  /* Spacing Scale */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -43,21 +60,23 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  /* radii — restrained, enterprise */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
 
-  /* shadows — subtle */
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
-  --shadow-drawer: -8px 0 24px rgba(15, 23, 42, 0.12);
+  /* Shadows & Glass */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(148, 163, 184, 0.08);
+  --shadow-glow: 0 8px 24px rgba(23, 105, 255, 0.28);
+  --shadow-drawer: -12px 0 36px rgba(0, 0, 0, 0.65);
 
-  /* layout */
-  --sidebar-width: 232px;
-  --sidebar-width-collapsed: 64px;
-  --topbar-height: 56px;
-  --content-max: 1440px;
+  /* Layout */
+  --sidebar-width: 248px;
+  --sidebar-width-collapsed: 72px;
+  --topbar-height: 60px;
+  --content-max: 1480px;
 
   --breakpoint-sm: 640px;
   --breakpoint-md: 768px;

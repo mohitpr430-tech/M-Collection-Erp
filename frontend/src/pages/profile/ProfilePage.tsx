@@ -93,7 +93,7 @@ export function ProfilePage() {
           {me?.permissions && me.permissions.length > 0 && (
             <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
               {me.permissions.map((p) => (
-                <span key={p} style={{ background: '#f1f5f9', borderRadius: 999, padding: '2px 8px', fontSize: 'var(--text-xs)' }}>{p}</span>
+                <span key={p} style={{ background: 'rgba(148, 163, 184, 0.12)', color: 'var(--ink-secondary)', border: '1px solid var(--border)', borderRadius: 999, padding: '2px 8px', fontSize: 'var(--text-xs)' }}>{p}</span>
               ))}
             </div>
           )}
