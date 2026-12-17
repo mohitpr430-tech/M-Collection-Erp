@@ -94,7 +94,10 @@ public class LedgerController {
 
     @GetMapping("/dashboard")
     @PreAuthorize("hasAuthority('" + Permissions.ACCOUNTING_VIEW + "')")
-    public Map<String, Object> dashboard(@RequestParam String from, @RequestParam String to) {
-        return reports.dashboard(LocalDate.parse(from), LocalDate.parse(to));
+    public Map<String, Object> dashboard(@RequestParam(required = false) String from,
+                                         @RequestParam(required = false) String to) {
+        LocalDate end = to != null && !to.isBlank() ? LocalDate.parse(to) : LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        LocalDate start = from != null && !from.isBlank() ? LocalDate.parse(from) : end.withDayOfMonth(1);
+        return reports.dashboard(start, end);
     }
 }

@@ -9,6 +9,7 @@ import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { ProductListPage } from './pages/products/ProductListPage';
 import { ProductFormPage } from './pages/products/ProductFormPage';
 import { ProductDetailPage } from './pages/products/ProductDetailPage';
+import { CatalogOverviewPage } from './pages/products/CatalogOverviewPage';
 import { CategoryPage } from './pages/catalog/CategoryPage';
 import { BrandPage } from './pages/catalog/BrandPage';
 import { AttributePage } from './pages/catalog/AttributePage';
@@ -34,6 +35,7 @@ import { BarcodePreviewPage } from './pages/barcode/BarcodePreviewPage';
 import { ScannerPage } from './pages/barcode/ScannerPage';
 import { LookupSettingsPage } from './pages/barcode/LookupSettingsPage';
 import { PublicLookupPage } from './pages/public/PublicLookupPage';
+import { PublicQrPage } from './pages/public/PublicQrPage';
 import SupplierListPage, { CreateSupplierModal } from './pages/suppliers/SupplierListPage';
 import SupplierProfilePage from './pages/suppliers/SupplierProfilePage';
 import RequisitionListPage from './pages/purchase/RequisitionListPage';
@@ -112,8 +114,11 @@ export function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/q/:token" element={<PublicQrPage />} />
 
       <Route path="/" element={<RequireAuth><DashboardPage /></RequireAuth>} />
+      <Route path="/catalog-overview" element={
+        <RequireAuth><RequirePermission permission="PRODUCT_VIEW"><CatalogOverviewPage /></RequirePermission></RequireAuth>} />
       <Route path="/products" element={
         <RequireAuth><RequirePermission permission="PRODUCT_VIEW"><ProductListPage /></RequirePermission></RequireAuth>} />
       <Route path="/products/new" element={

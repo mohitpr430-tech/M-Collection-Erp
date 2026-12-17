@@ -5,6 +5,7 @@ import {
   StatusBadge, Pagination, Modal, toast,
 } from '../../components/ui';
 import { warehousesApi, type WarehouseView, type LocationView, type CapacityView } from '../../api/entities';
+import { gelaxApi } from '../../api/gelax';
 import { shelfState as shelfStateOf, capacityPercent } from '../../lib/stock';
 import { useAuth } from '../../auth/AuthContext';
 
@@ -51,6 +52,13 @@ export function WarehousePage() {
     queryFn: () => warehousesApi.locations(warehouse!.id),
     enabled: !!warehouse,
   });
+
+  const racksOverview = useQuery({
+    queryKey: ['warehouse-racks-overview', warehouse?.id],
+    queryFn: () => gelaxApi.warehouseRacksOverview(warehouse!.id),
+    enabled: !!warehouse,
+  });
+  const [expandedRackId, setExpandedRackId] = useState<string | null>(null);
 
   const racks = useMemo(
     () => (locations.data ?? []).filter((l) => l.locationType === 'RACK'),
@@ -156,6 +164,69 @@ export function WarehousePage() {
           {locations.isLoading && <Spinner />}
           {racks.length === 0 && !locations.isLoading && (
             <div className="card"><EmptyState title="No racks yet" description="Create rack R01 with its default shelf positions to start storing stock." /></div>
+          )}
+
+          {(racksOverview.data?.racks ?? []).length > 0 && (
+            <div className="card" style={{ marginBottom: 14, overflowX: 'auto' }}>
+              <h3 style={{ margin: '0 0 10px', color: 'var(--navy)' }}>Real-Time Rack &amp; Shelf Inventory</h3>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Rack</th>
+                    <th style={{ textAlign: 'right' }}>Total Pairs</th>
+                    <th style={{ textAlign: 'right' }}>Product Models</th>
+                    <th style={{ textAlign: 'right' }}>Occupied Shelves</th>
+                    <th>Status</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(racksOverview.data?.racks ?? []).map((r: any) => (
+                    <>
+                      <tr key={r.rackId}>
+                        <td style={{ fontWeight: 600 }}>{r.rackCode} {r.rackName ? `— ${r.rackName}` : ''}</td>
+                        <td style={{ textAlign: 'right', fontWeight: 700 }}>{r.totalPairs}</td>
+                        <td style={{ textAlign: 'right' }}>{r.productModels}</td>
+                        <td style={{ textAlign: 'right' }}>{r.occupiedShelves} / {r.totalShelves}</td>
+                        <td><StatusBadge status={r.status} /></td>
+                        <td style={{ textAlign: 'right' }}>
+                          <button type="button" style={act} onClick={() => setExpandedRackId(expandedRackId === r.rackId ? null : r.rackId)}>
+                            {expandedRackId === r.rackId ? 'Hide shelves' : 'View shelves'}
+                          </button>
+                        </td>
+                      </tr>
+                      {expandedRackId === r.rackId && (
+                        <tr key={`${r.rackId}-shelves`}>
+                          <td colSpan={6} style={{ background: '#F8F9F6', padding: 12 }}>
+                            <div style={{ display: 'grid', gap: 8 }}>
+                              {(r.shelves ?? []).map((s: any) => (
+                                <div key={s.locationId} style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 10, padding: 10 }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, marginBottom: 4 }}>
+                                    <span>Shelf {s.shelfCode} {s.shelfName ? `(${s.shelfName})` : ''}</span>
+                                    <span>{s.totalPairs} pairs</span>
+                                  </div>
+                                  {(s.items ?? []).length === 0 ? (
+                                    <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Empty shelf</div>
+                                  ) : (
+                                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
+                                      {s.items.map((it: any, idx: number) => (
+                                        <span key={idx} style={{ background: '#F5F6F3', padding: '3px 8px', borderRadius: 6, border: '1px solid var(--border)' }}>
+                                          {it.productCode} · Size {it.sizeValue} ({it.packaging === 'WITHOUT_BOX' ? 'No Box' : 'Box'}): <strong>{it.qty}</strong>
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 14 }}>

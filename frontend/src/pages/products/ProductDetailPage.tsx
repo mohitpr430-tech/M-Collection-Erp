@@ -7,6 +7,7 @@ import {
 import {
   productsApi, variantsApi, barcodeApi, mediaApi, categoriesApi, type VariantView, type MediaView, type BarcodeView,
 } from '../../api/entities';
+import { gelaxApi } from '../../api/gelax';
 import { formatInr } from '../../lib/format';
 import { useAuth } from '../../auth/AuthContext';
 
@@ -18,6 +19,9 @@ export function ProductDetailPage() {
   const { hasPermission } = useAuth();
   const [tab, setTab] = useState<'variants' | 'media' | 'history'>('variants');
   const [addVariantOpen, setAddVariantOpen] = useState(false);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [qrCopies, setQrCopies] = useState(1);
+  const [qrInfo, setQrInfo] = useState<{ token: string; productCode: string; productName: string; modelName: string; origin: string; qrPath: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const product = useQuery({ queryKey: ['product', id], queryFn: () => productsApi.get(id!) });
@@ -74,6 +78,20 @@ export function ProductDetailPage() {
         actions={
           <>
             <StatusBadge status={p.status} />
+            <Button
+              variant="secondary"
+              onClick={async () => {
+                try {
+                  const info = await gelaxApi.generateProductQr(p.id);
+                  setQrInfo(info);
+                  setQrModalOpen(true);
+                } catch (e) {
+                  toast('error', e instanceof Error ? e.message : 'Failed to generate QR');
+                }
+              }}
+            >
+              Generate QR / Label
+            </Button>
             {hasPermission('PRODUCT_UPDATE') && <Button variant="secondary" onClick={() => navigate(`/products/${p.id}/edit`)}>Edit</Button>}
             {hasPermission('PRODUCT_ARCHIVE') && p.status === 'ACTIVE' && (
               <Button variant="ghost" onClick={async () => {
@@ -234,6 +252,51 @@ export function ProductDetailPage() {
         ) : (
           <div className="card"><EmptyState title="No recorded history yet" description="Changes to this product and its variants appear here once made." /></div>
         )
+      )}
+
+      {qrModalOpen && qrInfo && (
+        <Modal open={qrModalOpen} title="Master Product QR Label" onClose={() => setQrModalOpen(false)} width={560}>
+          <div style={{ display: 'grid', gap: 14 }}>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <Field label="Label copies for printing">
+                <Input type="number" min={1} max={24} value={qrCopies} onChange={(e) => setQrCopies(Math.max(1, Number(e.target.value || 1)))} style={{ width: 90 }} />
+              </Field>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <a
+                  href={`/api/v1/catalog/products/${p.id}/qr-image?baseUrl=${encodeURIComponent(window.location.origin)}`}
+                  download={`${qrInfo.productCode}-qr.png`}
+                  className="btn btn-secondary"
+                  style={{ textDecoration: 'none' }}
+                >
+                  Download PNG
+                </a>
+                <Button type="button" onClick={() => window.print()}>Print / Save PDF</Button>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+              {Array.from({ length: qrCopies }).map((_, i) => (
+                <div key={i} style={{ border: '1px dashed var(--border-strong)', borderRadius: 12, padding: 12, textAlign: 'center', background: '#fff' }}>
+                  <img
+                    src={`/api/v1/catalog/products/${p.id}/qr-image?baseUrl=${encodeURIComponent(window.location.origin)}`}
+                    alt={`QR ${qrInfo.productCode}`}
+                    style={{ width: 140, height: 140, margin: '0 auto' }}
+                  />
+                  <div style={{ fontWeight: 700, fontSize: 13, marginTop: 6 }}>{qrInfo.productName}</div>
+                  <div style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 600 }}>{qrInfo.productCode}</div>
+                  <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{qrInfo.origin} · GELAX ERP</div>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ fontSize: 12, color: 'var(--ink-secondary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <span>Public scan URL: <code>{window.location.origin}{qrInfo.qrPath}</code></span>
+              <Link to={qrInfo.qrPath} target="_blank" className="btn btn-ghost btn-sm" style={{ textDecoration: 'none' }}>
+                Open Public Page
+              </Link>
+            </div>
+          </div>
+        </Modal>
       )}
     </>
   );

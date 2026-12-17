@@ -16,9 +16,9 @@ public interface ExpenseRecordRepository extends JpaRepository<ExpenseRecord, UU
     @Query("""
         SELECT e FROM ExpenseRecord e WHERE e.companyId = :c
           AND (:status IS NULL OR e.status = :status)
-          AND (:q IS NULL OR LOWER(e.expenseNo) LIKE LOWER(CONCAT('%', :q, '%'))
-               OR LOWER(COALESCE(e.payee,'')) LIKE LOWER(CONCAT('%', :q, '%'))
-               OR LOWER(COALESCE(e.category,'')) LIKE LOWER(CONCAT('%', :q, '%')))
+          AND (:q IS NULL OR LOWER(e.expenseNo) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
+               OR LOWER(COALESCE(e.payee,'')) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
+               OR LOWER(COALESCE(e.category,'')) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%')))
         """)
     Page<ExpenseRecord> search(@Param("c") UUID c, @Param("status") String status,
                                @Param("q") String q, Pageable pageable);

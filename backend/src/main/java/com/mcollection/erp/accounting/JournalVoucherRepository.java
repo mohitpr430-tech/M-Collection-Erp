@@ -22,11 +22,11 @@ public interface JournalVoucherRepository extends JpaRepository<JournalVoucher, 
         SELECT v FROM JournalVoucher v WHERE v.companyId = :c
           AND (:status IS NULL OR v.status = :status)
           AND (:type IS NULL OR v.voucherType = :type)
-          AND (:from IS NULL OR v.voucherDate >= :from)
-          AND (:to IS NULL OR v.voucherDate <= :to)
-          AND (:q IS NULL OR LOWER(v.voucherNo) LIKE LOWER(CONCAT('%', :q, '%'))
-               OR LOWER(COALESCE(v.referenceNo,'')) LIKE LOWER(CONCAT('%', :q, '%'))
-               OR LOWER(COALESCE(v.narration,'')) LIKE LOWER(CONCAT('%', :q, '%')))
+          AND (CAST(:from AS date) IS NULL OR v.voucherDate >= :from)
+          AND (CAST(:to AS date) IS NULL OR v.voucherDate <= :to)
+          AND (:q IS NULL OR LOWER(v.voucherNo) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
+               OR LOWER(COALESCE(v.referenceNo,'')) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
+               OR LOWER(COALESCE(v.narration,'')) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%')))
         """)
     Page<JournalVoucher> search(@Param("c") UUID c, @Param("status") String status,
                                 @Param("type") String type, @Param("from") LocalDate from,

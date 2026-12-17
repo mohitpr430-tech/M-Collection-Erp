@@ -1,10 +1,14 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   PageHeader, TableWrap, EmptyState, ErrorState, Spinner, Badge,
   Button, Field, Input, Select, Modal, toast,
 } from '../../components/ui';
 import { accountingApi } from '../../api/accounting';
+import { gelaxApi } from '../../api/gelax';
+import { posApi } from '../../api/pos';
+import { useAuth } from '../../auth/AuthContext';
 import { formatInr } from '../../lib/format';
 
 /**
@@ -12,19 +16,30 @@ import { formatInr } from '../../lib/format';
  * Every figure comes from the posted general ledger; drafts never inflate totals.
  */
 export default function FinancePage() {
-  const [tab, setTab] = useState<Tab>('dashboard');
-  const tabs: Tab[] = ['dashboard', 'chart of accounts', 'journals', 'reports', 'bank', 'expenses', 'periods', 'assets', 'events'];
+  const [searchParams] = useSearchParams();
+  const { hasPermission } = useAuth();
+  const canSeeProfit = hasPermission('PURCHASE_COST_VIEW');
+  const initialPreset = searchParams.get('preset');
+  const [tab, setTab] = useState<Tab>(initialPreset ? 'sales report' : 'dashboard');
+  const tabs: Tab[] = [
+    'dashboard',
+    'sales report',
+    ...(canSeeProfit ? ['admin p&l' as const] : []),
+    'chart of accounts', 'journals', 'reports', 'bank', 'expenses', 'periods', 'assets', 'events',
+  ];
   return (
     <div className="page">
-      <PageHeader title="Finance" subtitle="Double-entry accounting — posted history is immutable, corrections are reversals" />
+      <PageHeader title="Finance" subtitle="Double-entry accounting, China/India consolidated sales & compliance" />
       <div className="card" style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
         {tabs.map((t) => (
           <Button key={t} small variant={tab === t ? 'primary' : 'ghost'} onClick={() => setTab(t)}>
-            {t[0].toUpperCase() + t.slice(1)}
+            {t === 'admin p&l' ? 'Admin P&L' : t[0].toUpperCase() + t.slice(1)}
           </Button>
         ))}
       </div>
       {tab === 'dashboard' && <Dashboard />}
+      {tab === 'sales report' && <SalesReportTab initialPreset={initialPreset || 'today'} />}
+      {tab === 'admin p&l' && canSeeProfit && <AdminProfitTab />}
       {tab === 'chart of accounts' && <ChartOfAccounts />}
       {tab === 'journals' && <Journals />}
       {tab === 'reports' && <Reports />}
@@ -37,7 +52,7 @@ export default function FinancePage() {
   );
 }
 
-type Tab = 'dashboard' | 'chart of accounts' | 'journals' | 'reports' | 'bank'
+type Tab = 'dashboard' | 'sales report' | 'admin p&l' | 'chart of accounts' | 'journals' | 'reports' | 'bank'
   | 'expenses' | 'periods' | 'assets' | 'events';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -948,6 +963,242 @@ function Events() {
           </table>
         </TableWrap>
       )}
+    </div>
+  );
+}
+
+function SalesReportTab({ initialPreset }: { initialPreset: string }) {
+  const queryClient = useQueryClient();
+  const { hasPermission } = useAuth();
+  const [preset, setPreset] = useState(initialPreset);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+
+  const reportQ = useQuery({
+    queryKey: ['finance-sales-report', preset, from, to],
+    queryFn: () => gelaxApi.financeSalesReport({ preset, from: preset === 'custom' ? from : undefined, to: preset === 'custom' ? to : undefined }),
+  });
+
+  const posSettingsQ = useQuery({
+    queryKey: ['pos-settings'],
+    queryFn: posApi.settings,
+    enabled: hasPermission('POS_ACCESS'),
+  });
+
+  const toggleGst = useMutation({
+    mutationFn: (enabled: boolean) => gelaxApi.togglePosGst(enabled),
+    onSuccess: (res) => {
+      toast('success', `POS GST turned ${res.gstEnabled ? 'ON' : 'OFF'}`);
+      void queryClient.invalidateQueries({ queryKey: ['pos-settings'] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Failed to toggle GST'),
+  });
+
+  const presets = [
+    ['today', 'Today'],
+    ['yesterday', 'Yesterday'],
+    ['last7', 'Last 7 Days'],
+    ['last30', 'Last 30 Days'],
+    ['thisMonth', 'This Month'],
+    ['previousMonth', 'Previous Month'],
+    ['custom', 'Custom'],
+  ];
+
+  const d = reportQ.data;
+
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          {presets.map(([k, label]) => (
+            <Button key={k} small variant={preset === k ? 'primary' : 'secondary'} onClick={() => setPreset(k)}>
+              {label}
+            </Button>
+          ))}
+          {preset === 'custom' && (
+            <>
+              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ width: 150 }} />
+              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ width: 150 }} />
+            </>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {hasPermission('POS_MANAGE_SETTINGS') && posSettingsQ.data && (
+            <Button
+              small
+              variant={posSettingsQ.data.gstEnabled ? 'primary' : 'secondary'}
+              disabled={toggleGst.isPending}
+              onClick={() => toggleGst.mutate(!posSettingsQ.data.gstEnabled)}
+            >
+              POS GST: {posSettingsQ.data.gstEnabled ? 'ON' : 'OFF'} (Toggle)
+            </Button>
+          )}
+          <Button small variant="secondary" onClick={() => window.print()}>Print / PDF</Button>
+        </div>
+      </div>
+
+      {reportQ.isLoading && <Spinner label="Loading consolidated sales report" />}
+      {reportQ.isError && <ErrorState message={(reportQ.error as Error).message} />}
+
+      {d && (
+        <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+            <div className="card" style={{ background: '#202124', color: '#fff' }}>
+              <div style={{ fontSize: 12, color: '#A8AEA7' }}>Total Sales ({d.from} to {d.to})</div>
+              <div style={{ fontSize: 24, fontWeight: 700, color: '#D9FF00', marginTop: 4 }}>{formatInr(Number(d.totalSales ?? 0))}</div>
+              <div style={{ fontSize: 12, color: '#A8AEA7' }}>{d.totalBills} bills · {d.totalPairsSold} pairs</div>
+            </div>
+            <div className="card">
+              <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>China Product Sales</div>
+              <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{formatInr(Number(d.chinaSales ?? 0))}</div>
+              <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{d.chinaPairs} pairs sold</div>
+            </div>
+            <div className="card">
+              <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>India Product Sales</div>
+              <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{formatInr(Number(d.indiaSales ?? 0))}</div>
+              <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{d.indiaPairs} pairs sold</div>
+            </div>
+            <div className="card">
+              <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>Collected vs Pending</div>
+              <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{formatInr(Number(d.paidAmount ?? 0))}</div>
+              <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Pending: {formatInr(Number(d.pendingAmount ?? 0))} · GST: {formatInr(Number(d.gstTotal ?? 0))}</div>
+            </div>
+          </div>
+
+          <div className="card" style={{ overflowX: 'auto' }}>
+            <h3 style={{ fontSize: 15, marginBottom: 10 }}>Invoices ({(d.invoices ?? []).length})</h3>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Invoice</th>
+                  <th>Channel</th>
+                  <th>Date</th>
+                  <th>Customer</th>
+                  <th>Origin</th>
+                  <th style={{ textAlign: 'right' }}>Pairs</th>
+                  <th style={{ textAlign: 'right' }}>Total</th>
+                  <th style={{ textAlign: 'right' }}>Paid</th>
+                  <th style={{ textAlign: 'right' }}>Balance</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(d.invoices ?? []).length === 0 ? (
+                  <tr><td colSpan={10} style={{ textAlign: 'center', padding: 24, color: 'var(--ink-muted)' }}>No sales recorded in this period.</td></tr>
+                ) : (d.invoices ?? []).map((inv: any) => (
+                  <tr key={inv.invoiceNo}>
+                    <td style={{ fontWeight: 600 }}>{inv.invoiceNo}</td>
+                    <td>{inv.channel}</td>
+                    <td>{inv.date}</td>
+                    <td>{inv.customerName}</td>
+                    <td>{(inv.origins ?? []).join(', ')}</td>
+                    <td style={{ textAlign: 'right' }}>{inv.pairs}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatInr(Number(inv.totalAmount ?? 0))}</td>
+                    <td style={{ textAlign: 'right' }}>{formatInr(Number(inv.paidAmount ?? 0))}</td>
+                    <td style={{ textAlign: 'right' }}>{formatInr(Number(inv.balanceDue ?? 0))}</td>
+                    <td><Badge tone={inv.paymentStatus === 'PAID' ? 'success' : 'warning'}>{inv.paymentStatus}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function AdminProfitTab() {
+  const [preset, setPreset] = useState('thisMonth');
+  const sumQ = useQuery({
+    queryKey: ['admin-profit-summary', preset],
+    queryFn: () => gelaxApi.adminProfitabilitySummary({ preset }),
+  });
+  const prodQ = useQuery({
+    queryKey: ['admin-profit-products', preset],
+    queryFn: () => gelaxApi.adminProductProfitability({ preset }),
+  });
+
+  if (sumQ.isLoading) return <Spinner label="Loading confidential Admin P&L" />;
+  if (sumQ.isError) return <ErrorState message={(sumQ.error as Error).message} />;
+
+  const s = sumQ.data;
+  const rows = prodQ.data ?? [];
+
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {[['today', 'Today'], ['last7', 'Last 7 Days'], ['thisMonth', 'This Month'], ['previousMonth', 'Previous Month']].map(([k, l]) => (
+            <Button key={k} small variant={preset === k ? 'primary' : 'secondary'} onClick={() => setPreset(k)}>{l}</Button>
+          ))}
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <a href={`/api/v1/admin/profitability/export.csv?preset=${preset}`} className="btn btn-secondary btn-sm" style={{ textDecoration: 'none' }}>
+            Export Confidential CSV
+          </a>
+          <Button small variant="secondary" onClick={() => window.print()}>Print / PDF</Button>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 }}>
+        <div className="card" style={{ background: '#202124', color: '#fff' }}>
+          <div style={{ fontSize: 12, color: '#A8AEA7' }}>Net Profit</div>
+          <div style={{ fontSize: 24, fontWeight: 700, color: '#D9FF00', marginTop: 4 }}>{formatInr(Number(s.netProfit ?? 0))}</div>
+          <div style={{ fontSize: 12, color: '#A8AEA7' }}>Gross Margin: {s.grossMarginPct}%</div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>Net Revenue / COGS</div>
+          <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{formatInr(Number(s.netRevenue ?? 0))}</div>
+          <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>COGS: {formatInr(Number(s.cogs ?? 0))}</div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>Gross Profit / Expenses</div>
+          <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{formatInr(Number(s.grossProfit ?? 0))}</div>
+          <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>OpEx: {formatInr(Number(s.operatingExpenses ?? 0))}</div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>Inventory Cost Valuation</div>
+          <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{formatInr(Number(s.inventoryValuation ?? 0))}</div>
+          <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>China Profit: {formatInr(Number(s.chinaProfit ?? 0))} · India: {formatInr(Number(s.indiaProfit ?? 0))}</div>
+        </div>
+      </div>
+
+      <div className="card" style={{ overflowX: 'auto' }}>
+        <h3 style={{ fontSize: 15, marginBottom: 10 }}>Admin Product Profitability</h3>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Product / Model</th>
+              <th>Origin</th>
+              <th style={{ textAlign: 'right' }}>Units Sold</th>
+              <th style={{ textAlign: 'right' }}>Avg Cost</th>
+              <th style={{ textAlign: 'right' }}>Avg Price</th>
+              <th style={{ textAlign: 'right' }}>Revenue</th>
+              <th style={{ textAlign: 'right' }}>COGS</th>
+              <th style={{ textAlign: 'right' }}>Profit</th>
+              <th style={{ textAlign: 'right' }}>Margin %</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.productCode}>
+                <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{r.productCode}</td>
+                <td>{r.productName} <span style={{ color: 'var(--ink-muted)', fontSize: 12 }}>({r.modelName})</span></td>
+                <td>{r.origin}</td>
+                <td style={{ textAlign: 'right' }}>{r.unitsSold}</td>
+                <td style={{ textAlign: 'right' }}>{formatInr(Number(r.avgPurchaseCost ?? 0))}</td>
+                <td style={{ textAlign: 'right' }}>{formatInr(Number(r.avgSellingPrice ?? 0))}</td>
+                <td style={{ textAlign: 'right' }}>{formatInr(Number(r.revenue ?? 0))}</td>
+                <td style={{ textAlign: 'right' }}>{formatInr(Number(r.cogs ?? 0))}</td>
+                <td style={{ textAlign: 'right', fontWeight: 700 }}>{formatInr(Number(r.profit ?? 0))}</td>
+                <td style={{ textAlign: 'right' }}>{r.marginPct}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

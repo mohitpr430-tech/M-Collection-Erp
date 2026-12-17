@@ -260,8 +260,34 @@ public class CheckoutService {
         sales.save(sale);
 
         for (PlannedItem pi : plannedItems) {
-            pi.entity().setSaleId(sale.getId());
-            items.save(pi.entity());
+            SaleItem item = pi.entity();
+            item.setSaleId(sale.getId());
+            try {
+                List<Map<String, Object>> meta = jdbc.queryForList("""
+                        SELECT COALESCE(pv.origin, p.origin, 'CHINA') AS origin,
+                               COALESCE(vcb.avg_cost, 0) AS avg_cost
+                        FROM product_variants pv
+                        JOIN products p ON p.id = pv.product_id
+                        LEFT JOIN variant_cost_balances vcb ON vcb.variant_id = pv.id
+                        WHERE pv.id = ?
+                        """, pi.variantId());
+                if (!meta.isEmpty()) {
+                    Map<String, Object> m = meta.get(0);
+                    item.setOrigin(String.valueOf(m.get("origin")));
+                    BigDecimal avgCost = m.get("avg_cost") instanceof BigDecimal bd
+                            ? bd : new BigDecimal(String.valueOf(m.get("avg_cost")));
+                    item.setCostPriceSnapshot(avgCost);
+                    BigDecimal cogs = avgCost.multiply(pi.qty());
+                    item.setCogsTotal(cogs);
+                    BigDecimal netRev = item.getTaxableValue() != null && item.getTaxableValue().signum() > 0
+                            ? item.getTaxableValue()
+                            : (item.getLineTotal() != null ? item.getLineTotal() : BigDecimal.ZERO);
+                    item.setProfitAmount(netRev.subtract(cogs));
+                }
+            } catch (Exception ignored) {
+                // Costing fallback: never block POS checkout if cost snapshot lookup is absent
+            }
+            items.save(item);
         }
         for (PlannedPayment pp : plannedPayments) {
             pp.entity().setSaleId(sale.getId());

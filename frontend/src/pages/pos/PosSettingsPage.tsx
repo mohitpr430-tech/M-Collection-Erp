@@ -119,14 +119,15 @@ function NewTerminalModal({ open, onClose }: { open: boolean; onClose: () => voi
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [warehouseId, setWarehouseId] = useState('');
-  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: procurementLookups.warehouses });
+  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: procurementLookups.warehouses, enabled: open });
   const create = useMutation({
     mutationFn: () => posApi.createTerminal({ code, name, warehouseId }),
-    onSuccess: () => { toast('success', 'Register created'); void qc.invalidateQueries({ queryKey: ['pos-terminals'] }); onClose(); },
+    onSuccess: () => { toast('success', 'Register created'); void qc.invalidateQueries({ queryKey: ['pos-terminals'] }); setCode(''); setName(''); setWarehouseId(''); onClose(); },
     onError: (e) => toast('error', e instanceof Error ? e.message : 'Failed'),
   });
+  if (!open) return null;
   return (
-    <Modal open title="Add register" onClose={onClose}>
+    <Modal open={open} title="Add register" onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); create.mutate(); }} style={{ display: 'grid', gap: 10 }}>
         <Field label="Code" required><Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} required placeholder="TILL-02" /></Field>
         <Field label="Name" required><Input value={name} onChange={(e) => setName(e.target.value)} required /></Field>

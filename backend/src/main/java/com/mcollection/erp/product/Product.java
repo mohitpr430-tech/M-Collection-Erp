@@ -43,6 +43,15 @@ public class Product extends VersionedEntity {
     @Column(length = 20)
     private String origin; // CHINA | INDIA
 
+    @Column(name = "model_name", length = 160)
+    private String modelName;
+
+    @Column(name = "quality_grade", length = 80)
+    private String qualityGrade;
+
+    @Column(name = "packaging_default", length = 20)
+    private String packagingDefault; // BOX | WITHOUT_BOX
+
     @Column(nullable = false, length = 20)
     private String status = "DRAFT"; // DRAFT | ACTIVE | ARCHIVED
 
@@ -73,6 +82,12 @@ public class Product extends VersionedEntity {
     public void setBrandId(UUID brandId) { this.brandId = brandId; }
     public String getOrigin() { return origin; }
     public void setOrigin(String origin) { this.origin = origin; }
+    public String getModelName() { return modelName; }
+    public void setModelName(String modelName) { this.modelName = modelName; }
+    public String getQualityGrade() { return qualityGrade; }
+    public void setQualityGrade(String qualityGrade) { this.qualityGrade = qualityGrade; }
+    public String getPackagingDefault() { return packagingDefault; }
+    public void setPackagingDefault(String packagingDefault) { this.packagingDefault = packagingDefault; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public UUID getMainImageId() { return mainImageId; }

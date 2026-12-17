@@ -1,14 +1,46 @@
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
-  Package, Layers, Shapes, Tags, Users2, FileUp, ArrowUpRight,
-  Plus, ShoppingCart, ScanBarcode, ArrowLeftRight, Calculator, BadgeIndianRupee, Sun,
+  Package, TrendingUp, Boxes, AlertTriangle, PackageX, Clock, FileUp,
+  ArrowUpRight, Plus, ShoppingCart, ScanBarcode, ArrowLeftRight, Calculator,
+  BadgeIndianRupee, Sun, Moon,
 } from 'lucide-react';
 import { dashboardApi, type DashboardStats } from '../../api/entities';
+import { gelaxApi, type DashboardOperations } from '../../api/gelax';
 import { Spinner, ErrorState, StatusBadge } from '../../components/ui';
 import { useAuth } from '../../auth/AuthContext';
 import { formatInr } from '../../lib/format';
 import { get } from '../../api/client';
+
+function useIstClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 15000);
+    return () => window.clearInterval(id);
+  }, []);
+  const datePart = new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  }).format(now);
+  const timePart = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  }).format(now);
+  const hour24 = Number(
+    new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      hour12: false,
+      timeZone: 'Asia/Kolkata',
+    }).format(now)
+  );
+  const isDaytime = hour24 >= 6 && hour24 < 18;
+  return { formatted: `${datePart} | ${timePart}`, isDaytime };
+}
 
 /**
  * CORE-001 — GELAX ERP Dashboard (Vault Reference Composition).
@@ -16,9 +48,17 @@ import { get } from '../../api/client';
  */
 export function DashboardPage() {
   const { me, hasPermission } = useAuth();
+  const clock = useIstClock();
+
   const { data, isLoading, isError, error, refetch } = useQuery<DashboardStats>({
     queryKey: ['dashboard'],
     queryFn: dashboardApi.stats,
+  });
+
+  const opsQ = useQuery<DashboardOperations>({
+    queryKey: ['dashboard-operations'],
+    queryFn: gelaxApi.dashboardOperations,
+    refetchInterval: 60000,
   });
 
   const canFinance = hasPermission('ACCOUNTING_VIEW');
@@ -32,22 +72,58 @@ export function DashboardPage() {
   if (isLoading) return <Spinner label="Loading dashboard" />;
   if (isError) return <ErrorState message={error instanceof Error ? error.message : 'Failed to load'} onRetry={() => void refetch()} />;
 
+  const ops = opsQ.data;
   const currency = data?.currency ?? 'INR';
-  const totalProducts = data?.products ?? 0;
+  const totalProducts = ops?.totalProducts ?? data?.products ?? 0;
+  const chinaProducts = ops?.chinaProducts ?? 0;
+  const indiaProducts = ops?.indiaProducts ?? 0;
   const activeProducts = data?.productsActive ?? 0;
   const draftProducts = data?.productsDraft ?? 0;
   const totalVariants = data?.variants ?? 0;
   const variantsWithSku = data?.variantsWithSku ?? 0;
   const activePct = totalProducts > 0 ? Math.round((activeProducts / totalProducts) * 100) : 0;
   const skuPct = totalVariants > 0 ? Math.round((variantsWithSku / totalVariants) * 100) : 0;
-  const firstName = me?.fullName?.split(' ')[0] ?? 'there';
 
-  const stats: { label: string; value: string; hint: string; icon: React.ReactNode; featured?: boolean; to?: string; tone?: string }[] = [
-    { label: 'Total Products', value: String(totalProducts), hint: `${activeProducts} active · ${draftProducts} draft`, icon: <Package size={17} />, featured: true, to: hasPermission('PRODUCT_VIEW') ? '/products' : undefined },
-    { label: 'Total Variants', value: String(totalVariants), hint: `${variantsWithSku} with SKU`, icon: <Layers size={17} />, tone: '#B9E600' },
-    { label: 'Categories', value: String(data?.categories ?? 0), hint: 'Shoes & clothing tree', icon: <Shapes size={17} />, to: hasPermission('CATEGORY_VIEW') ? '/categories' : undefined, tone: '#16A36A' },
-    { label: 'Brands', value: String(data?.brands ?? 0), hint: 'Brand master data', icon: <Tags size={17} />, to: hasPermission('BRAND_VIEW') ? '/brands' : undefined, tone: '#E7A52D' },
-    { label: 'Users & Imports', value: `${data?.users ?? 0} / ${data?.importJobsCommitted ?? 0}`, hint: 'Active users · CSV batches', icon: <Users2 size={17} />, to: hasPermission('USER_VIEW') ? '/users' : undefined, tone: '#202124' },
+  const rawFirst = me?.fullName?.trim().split(/\s+/)[0] ?? '';
+  const displayName = !rawFirst || rawFirst.toLowerCase() === 'system' ? 'Mohit' : rawFirst;
+
+  const stats: { label: string; value: string; hint: string; icon: React.ReactNode; featured?: boolean; to?: string }[] = [
+    {
+      label: 'Total Products',
+      value: String(totalProducts),
+      hint: `${chinaProducts} China · ${indiaProducts} India`,
+      icon: <Package size={17} />,
+      featured: true,
+      to: hasPermission('PRODUCT_VIEW') ? '/catalog-overview' : undefined,
+    },
+    {
+      label: "TODAY'S SALES",
+      value: formatInr(ops?.todaySalesAmount ?? 0),
+      hint: `${ops?.todayBills ?? 0} bills · ${ops?.todayPairsSold ?? 0} pairs · Paid ${formatInr(ops?.todayPaidAmount ?? 0)}`,
+      icon: <TrendingUp size={17} />,
+      to: (hasPermission('ACCOUNTING_VIEW') || hasPermission('POS_ACCESS')) ? '/finance?preset=today' : undefined,
+    },
+    {
+      label: 'Total Stock (Pairs)',
+      value: String(ops?.totalStockPairs ?? 0),
+      hint: 'Available sellable pairs',
+      icon: <Boxes size={17} />,
+      to: hasPermission('INVENTORY_VIEW') ? '/inventory' : undefined,
+    },
+    {
+      label: 'Low Stock Products',
+      value: String(ops?.lowStockProducts ?? 0),
+      hint: `${ops?.outOfStockProducts ?? 0} out of stock`,
+      icon: (ops?.outOfStockProducts ?? 0) > 0 ? <PackageX size={17} /> : <AlertTriangle size={17} />,
+      to: hasPermission('INVENTORY_VIEW') ? '/inventory/alerts' : undefined,
+    },
+    {
+      label: 'Pending Payments',
+      value: formatInr(ops?.pendingPaymentsTotal ?? 0),
+      hint: `${ops?.totalCustomers ?? 0} customers registered`,
+      icon: <Clock size={17} />,
+      to: hasPermission('WHOLESALE_ACCESS') ? '/wholesale/outstanding' : undefined,
+    },
   ];
 
   const quickActions = [
@@ -81,22 +157,26 @@ export function DashboardPage() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Sun size={22} style={{ color: '#E7A52D' }} />
+            {clock.isDaytime ? (
+              <Sun size={22} style={{ color: '#E7A52D' }} aria-label="Daytime" />
+            ) : (
+              <Moon size={22} style={{ color: '#6366F1' }} aria-label="Nighttime" />
+            )}
             <h1 style={{ fontSize: 'clamp(1.45rem, 2.2vw, 1.8rem)', fontWeight: 700, color: '#202124' }}>
-              Hello {firstName}
+              Hello, {displayName}
             </h1>
           </div>
           <p style={{ color: 'var(--ink-muted)', fontSize: 13.5, marginTop: 4 }}>
             GELAX ERP live operational overview · Powered by Geeta Laxmi Enterprise
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{
             fontSize: 12, fontWeight: 600, color: '#202124',
             background: '#FFFFFF', border: '1px solid var(--border)',
-            borderRadius: 999, padding: '6px 12px',
+            borderRadius: 999, padding: '6px 12px', fontVariantNumeric: 'tabular-nums',
           }}>
-            {currency} · Asia/Kolkata
+            {clock.formatted} · IST
           </span>
         </div>
       </div>

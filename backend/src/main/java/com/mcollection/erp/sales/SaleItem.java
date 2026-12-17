@@ -73,6 +73,18 @@ public class SaleItem extends BaseEntity {
     @Column(name = "line_total", nullable = false, precision = 19, scale = 4)
     private BigDecimal lineTotal = BigDecimal.ZERO;
 
+    @Column(name = "origin", length = 20)
+    private String origin;
+
+    @Column(name = "cost_price_snapshot", precision = 19, scale = 4)
+    private BigDecimal costPriceSnapshot;
+
+    @Column(name = "cogs_total", precision = 19, scale = 4)
+    private BigDecimal cogsTotal;
+
+    @Column(name = "profit_amount", precision = 19, scale = 4)
+    private BigDecimal profitAmount;
+
     public UUID getSaleId() { return saleId; }
     public void setSaleId(UUID saleId) { this.saleId = saleId; }
     public int getLineNo() { return lineNo; }
@@ -113,4 +125,12 @@ public class SaleItem extends BaseEntity {
     public void setIgst(BigDecimal v) { this.igst = v; }
     public BigDecimal getLineTotal() { return lineTotal; }
     public void setLineTotal(BigDecimal v) { this.lineTotal = v; }
+    public String getOrigin() { return origin; }
+    public void setOrigin(String origin) { this.origin = origin; }
+    public BigDecimal getCostPriceSnapshot() { return costPriceSnapshot; }
+    public void setCostPriceSnapshot(BigDecimal costPriceSnapshot) { this.costPriceSnapshot = costPriceSnapshot; }
+    public BigDecimal getCogsTotal() { return cogsTotal; }
+    public void setCogsTotal(BigDecimal cogsTotal) { this.cogsTotal = cogsTotal; }
+    public BigDecimal getProfitAmount() { return profitAmount; }
+    public void setProfitAmount(BigDecimal profitAmount) { this.profitAmount = profitAmount; }
 }

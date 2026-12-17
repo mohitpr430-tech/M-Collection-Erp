@@ -6,7 +6,7 @@ import {
   Warehouse, Boxes, ScanBarcode, Menu, PanelLeftClose, PanelLeftOpen, Plus,
   Truck, ClipboardList, ShoppingCart, PackageCheck, ReceiptText, Calculator, Undo2,
   ScanBarcode as ScanIcon, ReceiptIndianRupee, HandCoins, BadgeIndianRupee, Settings2,
-  FileQuestion, PackageSearch, Landmark,
+  FileQuestion, PackageSearch, Landmark, Sun, Moon,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { authApi } from '../../api/auth';
@@ -35,7 +35,24 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [istNow, setIstNow] = useState(() => new Date());
   const searchRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setIstNow(new Date()), 15000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const istDate = new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata',
+  }).format(istNow);
+  const istTime = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata',
+  }).format(istNow);
+  const istHour = Number(new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata',
+  }).format(istNow));
+  const isDaytime = istHour >= 6 && istHour < 18;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -326,6 +343,21 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </form>
 
           <div style={{ flex: 1 }} />
+
+          <div
+            className="hide-sm"
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6,
+              padding: '5px 11px', borderRadius: 999,
+              background: '#F5F6F3', border: '1px solid var(--border)',
+              fontSize: 12, fontWeight: 600, color: '#202124',
+              fontVariantNumeric: 'tabular-nums',
+            }}
+            title="India Standard Time (Asia/Kolkata)"
+          >
+            {isDaytime ? <Sun size={14} style={{ color: '#E7A52D' }} /> : <Moon size={14} style={{ color: '#6366F1' }} />}
+            <span>{istDate} · {istTime}</span>
+          </div>
 
           {hasPermission('SETTINGS_VIEW') && (
             <Link

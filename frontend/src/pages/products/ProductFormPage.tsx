@@ -2,8 +2,11 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader, Field, Input, Textarea, Select, Button, Spinner, ErrorState, toast } from '../../components/ui';
-import { categoriesApi, brandsApi, attributesApi, productsApi, type AttributeValueInput } from '../../api/entities';
+import { categoriesApi, brandsApi, attributesApi, productsApi, warehousesApi, type AttributeValueInput } from '../../api/entities';
+import { gelaxApi, type SizeStockInput } from '../../api/gelax';
 import { useAuth } from '../../auth/AuthContext';
+
+const DEFAULT_SIZES = ['6', '7', '8', '9', '10'];
 
 /** PROD-002 (add) / PROD-004 (edit) — Product form with dynamic attributes. */
 export function ProductFormPage() {
@@ -15,12 +18,35 @@ export function ProductFormPage() {
 
   const categories = useQuery({ queryKey: ['categories', 'active'], queryFn: () => categoriesApi.tree(false) });
   const brands = useQuery({ queryKey: ['brands'], queryFn: () => brandsApi.list() });
+  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: warehousesApi.list, enabled: !isEdit });
   const product = useQuery({ queryKey: ['product', id], queryFn: () => productsApi.get(id!), enabled: isEdit });
 
-  const [form, setForm] = useState({ type: 'SHOES', code: '', articleNo: '', name: '', description: '', categoryId: '', brandId: '', origin: '' });
+  const canSeeCost = hasPermission('PURCHASE_COST_VIEW');
+  const [quickMode, setQuickMode] = useState(!isEdit);
+  const [form, setForm] = useState({ type: 'SHOES', code: '', articleNo: '', name: '', description: '', categoryId: '', brandId: '', origin: 'CHINA', qualityGrade: '', packagingDefault: 'BOX' as 'BOX' | 'WITHOUT_BOX' });
+  const [warehouseId, setWarehouseId] = useState('');
+  const [locationId, setLocationId] = useState('');
+  const [sizeRows, setSizeRows] = useState<{ sizeValue: string; qty: string; sellingPrice: string; purchaseCost: string; packaging: 'BOX' | 'WITHOUT_BOX' }[]>(
+    DEFAULT_SIZES.map((s) => ({ sizeValue: s, qty: '0', sellingPrice: '', purchaseCost: '', packaging: 'BOX' }))
+  );
   const [attributeValues, setAttributeValues] = useState<Record<string, AttributeValueInput>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const selectedWhId = warehouseId || warehouses.data?.[0]?.id || '';
+  const locations = useQuery({
+    queryKey: ['locations', selectedWhId],
+    queryFn: () => warehousesApi.locations(selectedWhId),
+    enabled: !isEdit && quickMode && Boolean(selectedWhId),
+  });
+  const shelfLocations = useMemo(
+    () => (locations.data ?? []).filter((l) => l.locationType === 'SHELF' || l.locationType === 'BIN' || l.locationType === 'RACK'),
+    [locations.data]
+  );
+  const totalPairs = useMemo(
+    () => sizeRows.reduce((acc, r) => acc + Math.max(0, Number(r.qty || 0)), 0),
+    [sizeRows]
+  );
 
   useEffect(() => {
     if (product.data) {
@@ -28,7 +54,7 @@ export function ProductFormPage() {
       setForm({
         type: p.type, code: p.code, articleNo: p.articleNo ?? '', name: p.name,
         description: p.description ?? '', categoryId: p.category?.id ?? '',
-        brandId: p.brand?.id ?? '', origin: p.origin ?? '',
+        brandId: p.brand?.id ?? '', origin: p.origin ?? '', qualityGrade: '', packagingDefault: 'BOX',
       });
       const vals: Record<string, AttributeValueInput> = {};
       for (const a of p.attributes) {
@@ -87,6 +113,33 @@ export function ProductFormPage() {
         toast('success', 'Product updated');
         await queryClient.invalidateQueries({ queryKey: ['product', id] });
         navigate(`/products/${id}`);
+      } else if (quickMode) {
+        const sizes: SizeStockInput[] = sizeRows
+          .filter((r) => r.sizeValue.trim())
+          .map((r) => ({
+            sizeValue: r.sizeValue.trim(),
+            packaging: r.packaging,
+            qty: Number(r.qty || 0),
+            sellingPrice: r.sellingPrice ? Number(r.sellingPrice) : undefined,
+            purchaseCost: canSeeCost && r.purchaseCost ? Number(r.purchaseCost) : undefined,
+            warehouseId: selectedWhId || undefined,
+            locationId: locationId || shelfLocations[0]?.id || undefined,
+          }));
+        const created = await gelaxApi.createMasterProduct({
+          name: form.name.trim(),
+          modelName: form.articleNo.trim() || form.name.trim(),
+          origin: (form.origin === 'INDIA' ? 'INDIA' : 'CHINA'),
+          qualityGrade: form.qualityGrade.trim() || undefined,
+          packagingDefault: form.packagingDefault,
+          categoryId: form.categoryId || undefined,
+          brandId: form.brandId || undefined,
+          description: form.description.trim() || undefined,
+          sizes,
+        });
+        toast('success', `Created ${created.code} with ${sizes.length} sizes`);
+        await queryClient.invalidateQueries({ queryKey: ['products'] });
+        await queryClient.invalidateQueries({ queryKey: ['dashboard-operations'] });
+        navigate(`/products/${created.id}`);
       } else {
         const created = await productsApi.create(body);
         toast('success', 'Product created — now add variants');
@@ -108,7 +161,12 @@ export function ProductFormPage() {
       <PageHeader
         breadcrumb={<><Link to="/products">Products</Link> / {isEdit ? 'Edit' : 'Add'}</>}
         title={isEdit ? `Edit product — ${form.name || ''}` : 'Add Product'}
-        subtitle="A product is the catalogue item; sellable identities are its variants."
+        subtitle={quickMode ? 'Master shoe model registration with auto Product Code, packaging, sizes & warehouse stock' : 'A product is the catalogue item; sellable identities are its variants.'}
+        actions={!isEdit ? (
+          <Button type="button" variant="secondary" onClick={() => setQuickMode((q) => !q)}>
+            {quickMode ? 'Switch to Manual Code Mode' : 'Switch to Master Size-Stock Mode'}
+          </Button>
+        ) : undefined}
       />
       <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
         <section className="card">
@@ -121,14 +179,20 @@ export function ProductFormPage() {
                 <option value="GENERAL">General</option>
               </Select>
             </Field>
-            <Field label="Product code" required hint="Unique per company, e.g. MC-2026-0135">
-              <Input value={form.code} required onChange={(e) => setForm({ ...form, code: e.target.value })} />
-            </Field>
-            <Field label="Article / model">
-              <Input value={form.articleNo} onChange={(e) => setForm({ ...form, articleNo: e.target.value })} placeholder="AF1X" />
+            {!quickMode || isEdit ? (
+              <Field label="Product code" required hint="Unique per company, e.g. MC-2026-0135">
+                <Input value={form.code} required={!quickMode || isEdit} onChange={(e) => setForm({ ...form, code: e.target.value })} />
+              </Field>
+            ) : (
+              <Field label="Product code (Auto-generated)" hint="Format: CN-/IN-MODEL-000100">
+                <Input value={`${form.origin === 'INDIA' ? 'IN' : 'CN'}-${(form.articleNo || form.name || 'SHOE').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10) || 'SHOE'}-AUTO`} disabled />
+              </Field>
+            )}
+            <Field label="Product model / Article" required={quickMode}>
+              <Input value={form.articleNo} required={quickMode} onChange={(e) => setForm({ ...form, articleNo: e.target.value })} placeholder="AIRMAX 2026" />
             </Field>
             <Field label="Product name" required>
-              <Input value={form.name} required onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <Input value={form.name} required onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Running Shoes" />
             </Field>
             <Field label="Category" hint="Drives the dynamic attribute set below">
               <Select value={form.categoryId} onChange={(e) => {
@@ -145,18 +209,153 @@ export function ProductFormPage() {
                 {(brands.data ?? []).filter((b) => b.status === 'ACTIVE').map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </Select>
             </Field>
-            <Field label="Origin">
+            <Field label="Origin" required={quickMode}>
               <Select value={form.origin} onChange={(e) => setForm({ ...form, origin: e.target.value })}>
-                <option value="">— unspecified —</option>
+                {!quickMode && <option value="">— unspecified —</option>}
                 <option value="CHINA">China</option>
                 <option value="INDIA">India</option>
               </Select>
             </Field>
+            {quickMode && !isEdit && (
+              <>
+                <Field label="Quality / Grade">
+                  <Input value={form.qualityGrade} onChange={(e) => setForm({ ...form, qualityGrade: e.target.value })} placeholder="A+ / Premium" />
+                </Field>
+                <Field label="Default packaging" required>
+                  <Select value={form.packagingDefault} onChange={(e) => {
+                    const pkg = e.target.value as 'BOX' | 'WITHOUT_BOX';
+                    setForm({ ...form, packagingDefault: pkg });
+                    setSizeRows((rows) => rows.map((r) => ({ ...r, packaging: pkg })));
+                  }}>
+                    <option value="BOX">With Box</option>
+                    <option value="WITHOUT_BOX">Without Box</option>
+                  </Select>
+                </Field>
+              </>
+            )}
           </div>
           <Field label="Description">
             <Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </Field>
         </section>
+
+        {quickMode && !isEdit && (
+          <section className="card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+              <div>
+                <h3 style={{ color: 'var(--navy)' }}>Sizes, Quantities &amp; Warehouse Allocation</h3>
+                <p style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 2 }}>
+                  All sizes belong to one master Product Code. Total Available Pairs: <strong>{totalPairs}</strong>
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                small
+                onClick={() => setSizeRows((rows) => [...rows, { sizeValue: '', qty: '0', sellingPrice: '', purchaseCost: '', packaging: form.packagingDefault }])}
+              >
+                + Add Size
+              </Button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0 16px', marginBottom: 14 }}>
+              <Field label="Warehouse">
+                <Select value={selectedWhId} onChange={(e) => { setWarehouseId(e.target.value); setLocationId(''); }}>
+                  {(warehouses.data ?? []).map((w) => (
+                    <option key={w.id} value={w.id}>{w.name} ({w.code})</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Rack / Shelf Location">
+                <Select value={locationId || shelfLocations[0]?.id || ''} onChange={(e) => setLocationId(e.target.value)}>
+                  {shelfLocations.length === 0 && <option value="">— No shelves configured —</option>}
+                  {shelfLocations.map((l) => (
+                    <option key={l.id} value={l.id}>{l.code} — {l.name}</option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Size</th>
+                    <th>Packaging</th>
+                    <th>Quantity (Pairs)</th>
+                    <th>Selling Price (INR)</th>
+                    {canSeeCost && <th>Purchase Cost (Admin Only)</th>}
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sizeRows.map((row, idx) => (
+                    <tr key={idx}>
+                      <td>
+                        <Input
+                          value={row.sizeValue}
+                          onChange={(e) => setSizeRows((rows) => rows.map((r, i) => i === idx ? { ...r, sizeValue: e.target.value } : r))}
+                          placeholder="8"
+                        />
+                      </td>
+                      <td>
+                        <Select
+                          value={row.packaging}
+                          onChange={(e) => setSizeRows((rows) => rows.map((r, i) => i === idx ? { ...r, packaging: e.target.value as 'BOX' | 'WITHOUT_BOX' } : r))}
+                        >
+                          <option value="BOX">With Box</option>
+                          <option value="WITHOUT_BOX">Without Box</option>
+                        </Select>
+                      </td>
+                      <td>
+                        <Input
+                          type="number"
+                          min="0"
+                          value={row.qty}
+                          onChange={(e) => setSizeRows((rows) => rows.map((r, i) => i === idx ? { ...r, qty: e.target.value } : r))}
+                        />
+                      </td>
+                      <td>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={row.sellingPrice}
+                          onChange={(e) => setSizeRows((rows) => rows.map((r, i) => i === idx ? { ...r, sellingPrice: e.target.value } : r))}
+                          placeholder="Optional"
+                        />
+                      </td>
+                      {canSeeCost && (
+                        <td>
+                          <Input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={row.purchaseCost}
+                            onChange={(e) => setSizeRows((rows) => rows.map((r, i) => i === idx ? { ...r, purchaseCost: e.target.value } : r))}
+                            placeholder="Admin cost"
+                          />
+                        </td>
+                      )}
+                      <td>
+                        {sizeRows.length > 1 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            small
+                            onClick={() => setSizeRows((rows) => rows.filter((_, i) => i !== idx))}
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
         {form.categoryId && (
           <section className="card">
