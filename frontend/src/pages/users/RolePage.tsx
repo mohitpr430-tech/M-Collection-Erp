@@ -72,7 +72,7 @@ export function RolePage() {
           <table className="erp-table" style={{ minWidth: 900 }}>
             <thead>
               <tr>
-                <th style={{ position: 'sticky', left: 0, background: 'rgba(17, 26, 41, 0.96)', zIndex: 1 }}>Permission</th>
+                <th style={{ position: 'sticky', left: 0, background: '#FAFAF8', zIndex: 1 }}>Permission</th>
                 {roles.data.map((r) => <th key={r.id} style={{ textAlign: 'center' }}>{r.code}</th>)}
               </tr>
             </thead>
@@ -110,7 +110,7 @@ export function RolePage() {
 }
 
 const act: React.CSSProperties = { background: 'none', border: 'none', color: 'var(--blue)', cursor: 'pointer', fontSize: 'var(--text-sm)', fontWeight: 600, padding: '2px 6px' };
-const chip: React.CSSProperties = { display: 'inline-block', background: 'rgba(148, 163, 184, 0.12)', color: 'var(--ink-secondary)', border: '1px solid var(--border)', borderRadius: 999, padding: '2px 8px', fontSize: 'var(--text-xs)' };
+const chip: React.CSSProperties = { display: 'inline-block', background: '#F5F6F3', color: '#202124', border: '1px solid var(--border)', borderRadius: 999, padding: '2px 8px', fontSize: 'var(--text-xs)' };
 
 function RoleModal({ title, role, onClose, onDone }: {
   title: string; role?: RoleView; onClose: () => void;

@@ -22,7 +22,7 @@ export function PublicLookupPage() {
     <div style={{ minHeight: '100vh', background: 'var(--workspace, #F8FAFC)', padding: '24px 16px' }}>
       <div style={{ maxWidth: 520, margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 18 }}>
-          <span style={{ fontWeight: 700, color: 'var(--navy)', fontSize: 18 }}>M COLLECTION</span>
+          <span style={{ fontWeight: 700, color: 'var(--navy)', fontSize: 18 }}>GELAX ERP</span>
           <span style={{ color: 'var(--ink-secondary)', fontSize: 'var(--text-sm)' }}>Product lookup</span>
         </div>
         {!token ? (

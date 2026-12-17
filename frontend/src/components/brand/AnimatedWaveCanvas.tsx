@@ -1,9 +1,8 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * GPU-friendly, low-CPU flowing blue particle/ribbon wave canvas
- * inspired by enterprise inventory movement & digital logistics.
- * Automatically pauses/renders static frame when prefers-reduced-motion is set.
+ * Multi-layered neon-lime flowing light ribbons & particle mesh on deep black
+ * (#050706), matching Screenshot C with GPU-friendly throttled animation.
  */
 export function AnimatedWaveCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -17,6 +16,7 @@ export function AnimatedWaveCanvas() {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let rafId = 0;
     let time = 0;
+    let lastDraw = 0;
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -29,63 +29,93 @@ export function AnimatedWaveCanvas() {
     resize();
     window.addEventListener('resize', resize);
 
-    const draw = () => {
+    const draw = (now: number) => {
+      if (!reducedMotion && lastDraw && now - lastDraw < 28) {
+        rafId = window.requestAnimationFrame(draw);
+        return;
+      }
+      lastDraw = now;
+
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
       ctx.clearRect(0, 0, w, h);
 
-      // Subtle ambient radial glow
-      const glow = ctx.createRadialGradient(w * 0.45, h * 0.58, 20, w * 0.45, h * 0.58, w * 0.65);
-      glow.addColorStop(0, 'rgba(23, 105, 255, 0.20)');
-      glow.addColorStop(0.5, 'rgba(56, 189, 248, 0.06)');
-      glow.addColorStop(1, 'rgba(5, 7, 11, 0)');
-      ctx.fillStyle = glow;
+      // Diagonal luminous lime glow across middle-left & bottom-right
+      const g1 = ctx.createRadialGradient(w * 0.44, h * 0.50, 10, w * 0.44, h * 0.50, w * 0.45);
+      g1.addColorStop(0, 'rgba(217, 255, 0, 0.14)');
+      g1.addColorStop(0.5, 'rgba(185, 230, 0, 0.05)');
+      g1.addColorStop(1, 'rgba(5, 7, 6, 0)');
+      ctx.fillStyle = g1;
       ctx.fillRect(0, 0, w, h);
 
-      // Layered flowing wave mesh lines
-      const lines = 22;
-      for (let i = 0; i < lines; i++) {
-        const progress = i / (lines - 1);
-        ctx.beginPath();
-        const baseY = h * (0.48 + progress * 0.34);
-        const amp = 26 + Math.sin(progress * Math.PI) * 34;
-        const freq = 0.0045 + progress * 0.0018;
-        const phase = time * (0.65 + progress * 0.25) + i * 0.22;
+      const g2 = ctx.createRadialGradient(w * 0.92, h * 0.88, 10, w * 0.92, h * 0.88, w * 0.35);
+      g2.addColorStop(0, 'rgba(217, 255, 0, 0.16)');
+      g2.addColorStop(1, 'rgba(5, 7, 6, 0)');
+      ctx.fillStyle = g2;
+      ctx.fillRect(0, 0, w, h);
 
-        for (let x = -10; x <= w + 10; x += 14) {
+      // Sweeping diagonal wave mesh (lower-left -> center -> upper-right)
+      const ribbonCount = 28;
+      for (let i = 0; i < ribbonCount; i++) {
+        const p = i / (ribbonCount - 1);
+        ctx.beginPath();
+        const yOffset = (p - 0.5) * 180;
+        const amp = 32 + Math.sin(p * Math.PI) * 44;
+        const freq = 0.0038 + p * 0.0012;
+        const phase = time * (0.55 + p * 0.2) + i * 0.18;
+
+        for (let x = -20; x <= w + 20; x += 14) {
+          const diag = h * 0.78 - (x / Math.max(w, 1)) * (h * 0.56);
           const y =
-            baseY +
+            diag +
+            yOffset +
             Math.sin(x * freq + phase) * amp +
-            Math.cos(x * freq * 0.55 - phase * 0.7) * (amp * 0.45);
-          if (x === -10) ctx.moveTo(x, y);
+            Math.cos(x * freq * 0.5 - phase * 0.65) * (amp * 0.4);
+          if (x === -20) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
 
-        const alpha = 0.06 + Math.sin(progress * Math.PI) * 0.22;
-        ctx.strokeStyle = i % 3 === 0
-          ? `rgba(56, 189, 248, ${alpha})`
-          : `rgba(35, 139, 255, ${alpha})`;
-        ctx.lineWidth = i % 4 === 0 ? 1.5 : 0.9;
+        const alpha = 0.04 + Math.sin(p * Math.PI) * 0.22;
+        ctx.strokeStyle = i % 4 === 0
+          ? `rgba(217, 255, 0, ${alpha})`
+          : `rgba(185, 230, 0, ${alpha * 0.85})`;
+        ctx.lineWidth = i % 6 === 0 ? 1.6 : 0.85;
         ctx.stroke();
       }
 
-      // Subtle glowing nodes along primary wave
-      for (let n = 0; n < 14; n++) {
-        const nx = ((n / 13) * w + time * 14) % (w + 40) - 20;
-        const ny = h * 0.62 + Math.sin(nx * 0.005 + time * 0.8) * 36;
+      // Secondary lower-left to bottom-right ribbon
+      for (let j = 0; j < 12; j++) {
+        const p = j / 11;
         ctx.beginPath();
-        ctx.arc(nx, ny, 1.8, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(125, 211, 252, 0.55)';
+        for (let x = -20; x <= w + 20; x += 16) {
+          const base = h * 0.66 + (x / Math.max(w, 1)) * (h * 0.24) + (p - 0.5) * 90;
+          const y = base + Math.sin(x * 0.0045 - time * 0.6 + j * 0.3) * 28;
+          if (x === -20) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = `rgba(217, 255, 0, ${0.05 + Math.sin(p * Math.PI) * 0.14})`;
+        ctx.lineWidth = j % 3 === 0 ? 1.4 : 0.75;
+        ctx.stroke();
+      }
+
+      // Soft glowing particles
+      for (let n = 0; n < 22; n++) {
+        const nx = ((n / 21) * w + time * 12) % (w + 40) - 20;
+        const diag = h * 0.75 - (nx / Math.max(w, 1)) * (h * 0.52);
+        const ny = diag + Math.sin(nx * 0.005 + time * 0.7 + n) * 42;
+        ctx.beginPath();
+        ctx.arc(nx, ny, n % 3 === 0 ? 2.1 : 1.4, 0, Math.PI * 2);
+        ctx.fillStyle = n % 2 === 0 ? 'rgba(217, 255, 0, 0.65)' : 'rgba(255, 255, 255, 0.45)';
         ctx.fill();
       }
 
       if (!reducedMotion) {
-        time += 0.014;
+        time += 0.012;
         rafId = window.requestAnimationFrame(draw);
       }
     };
 
-    draw();
+    rafId = window.requestAnimationFrame(draw);
     return () => {
       window.removeEventListener('resize', resize);
       if (rafId) window.cancelAnimationFrame(rafId);

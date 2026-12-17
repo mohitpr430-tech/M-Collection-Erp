@@ -1,32 +1,94 @@
-export function BrandLogo({ size = 40, compact = false }: { size?: number; compact?: boolean }) {
+/**
+ * Custom sharp vector GELAX wordmark (never cropped, never stretched, no black box).
+ * All five letters (G-E-L-A-X) are typeset with the signature neon-lime chevron
+ * integrated into the X.
+ */
+export function BrandLogo({
+  compact = false,
+  dark = true,
+  scale = 1,
+}: {
+  compact?: boolean;
+  dark?: boolean;
+  scale?: number;
+}) {
+  if (compact) {
+    return (
+      <div
+        aria-label="GELAX ERP"
+        style={{
+          width: 34,
+          height: 34,
+          borderRadius: 10,
+          background: '#D9FF00',
+          color: '#080A09',
+          display: 'grid',
+          placeItems: 'center',
+          fontWeight: 800,
+          fontSize: 17,
+          letterSpacing: '-0.02em',
+        }}
+      >
+        G
+      </div>
+    );
+  }
+
+  const w = Math.round(148 * scale);
+  const h = Math.round(36 * scale);
+  const textFill = dark ? 'url(#gelax-silver)' : '#202124';
+
   return (
-    <div style={{ display: 'inline-flex', alignItems: 'center', gap: compact ? 10 : 14 }}>
-      <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="mc-ribbon-a" x1="6" y1="8" x2="28" y2="40" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FFFFFF" />
-            <stop offset="100%" stopColor="#CBD5E1" />
-          </linearGradient>
-          <linearGradient id="mc-ribbon-b" x1="20" y1="8" x2="42" y2="40" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#38BDF8" />
-            <stop offset="55%" stopColor="#238BFF" />
-            <stop offset="100%" stopColor="#1769FF" />
-          </linearGradient>
-        </defs>
-        <rect x="2" y="2" width="44" height="44" rx="11" fill="#0B1220" stroke="rgba(148,163,184,0.22)" strokeWidth="1.2" />
-        <path d="M10 35V14.5C10 13.1 11.7 12.4 12.7 13.4L24 25.2V33.5L15.5 24.4V35H10Z" fill="url(#mc-ribbon-a)" />
-        <path d="M38 35V14.5C38 13.1 36.3 12.4 35.3 13.4L24 25.2V33.5L32.5 24.4V35H38Z" fill="url(#mc-ribbon-b)" />
-      </svg>
-      {!compact && (
-        <div style={{ lineHeight: 1.15 }}>
-          <div style={{ fontWeight: 700, fontSize: 15, color: '#F8FAFC', letterSpacing: '0.08em' }}>
-            M COLLECTION <span style={{ color: '#38BDF8', fontWeight: 600 }}>ERP</span>
-          </div>
-          <div style={{ fontSize: 10, color: '#718096', letterSpacing: '0.22em', textTransform: 'uppercase', marginTop: 2 }}>
-            Enterprise Suite
-          </div>
-        </div>
-      )}
-    </div>
+    <svg
+      width={w}
+      height={h}
+      viewBox="0 0 320 76"
+      fill="none"
+      role="img"
+      aria-label="GELAX"
+      style={{ display: 'block', overflow: 'visible' }}
+    >
+      <defs>
+        <linearGradient id="gelax-silver" x1="0" y1="0" x2="0" y2="70" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" />
+          <stop offset="100%" stopColor="#CBD5E1" />
+        </linearGradient>
+        <linearGradient id="gelax-lime" x1="250" y1="42" x2="295" y2="68" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#D9FF00" />
+          <stop offset="100%" stopColor="#A6D600" />
+        </linearGradient>
+      </defs>
+
+      {/* G */}
+      <path
+        d="M14 14 H56 V24 H22 V54 H46 V41 H34 V32 H58 V58 C58 62 55 64 50 64 H14 C8 64 6 61 6 56 V22 C6 17 8 14 14 14 Z"
+        fill={textFill}
+      />
+      {/* E */}
+      <path
+        d="M72 14 H122 V24 H84 V34 H114 V43 H84 V54 H122 V64 H72 Z"
+        fill={textFill}
+      />
+      {/* L */}
+      <path
+        d="M136 14 H148 V54 H184 V64 H136 Z"
+        fill={textFill}
+      />
+      {/* A */}
+      <path
+        d="M214 14 H228 L254 64 H240 L234 52 H208 L202 64 H188 L214 14 Z M212 43 H230 L221 25 L212 43 Z"
+        fill={textFill}
+      />
+      {/* X upper/outer strokes */}
+      <path
+        d="M260 14 H275 L289 33 L303 14 H318 L296 41 L318 64 H303 L289 47 L275 64 H260 L282 41 Z"
+        fill={textFill}
+      />
+      {/* Distinctive Neon-Lime Chevron Signature integrated under/into X */}
+      <path
+        d="M273 64 L289 46 L305 64 H295 L289 56 L283 64 Z"
+        fill="url(#gelax-lime)"
+      />
+    </svg>
   );
 }

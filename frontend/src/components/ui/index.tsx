@@ -24,11 +24,11 @@ export function Button({ variant = 'primary', small, className, ...rest }: Butto
         fontWeight: 600, borderRadius: 'var(--radius-md)', cursor: 'pointer',
         border: 'none', transition: 'filter 120ms ease, background 120ms ease',
         opacity: rest.disabled ? 0.55 : 1,
-        ...(variant === 'primary' ? { background: 'linear-gradient(135deg, #1769FF 0%, #238BFF 100%)', color: '#fff', boxShadow: '0 2px 10px rgba(23, 105, 255, 0.28)' } :
-            variant === 'secondary' ? { background: 'rgba(17, 26, 41, 0.88)', color: 'var(--ink)', border: '1px solid var(--border-strong)' } :
+        ...(variant === 'primary' ? { background: '#202124', color: '#FFFFFF', boxShadow: '0 2px 6px rgba(32, 33, 36, 0.14)' } :
+            variant === 'secondary' ? { background: '#FFFFFF', color: '#202124', border: '1px solid var(--border-strong)' } :
             variant === 'ghost' ? { background: 'transparent', color: 'var(--ink-secondary)' } :
-            variant === 'danger' ? { background: 'var(--danger)', color: '#fff' } :
-            { background: 'var(--success)', color: '#fff' }),
+            variant === 'danger' ? { background: 'var(--danger)', color: '#FFFFFF' } :
+            { background: 'var(--success)', color: '#FFFFFF' }),
       }}
       {...rest}
     />
@@ -97,10 +97,10 @@ export function Modal({ open, title, onClose, children, width = 520 }: {
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={title}
       onClick={onClose}
-      style={{ position: 'fixed', inset: 0, background: 'rgba(5, 7, 11, 0.72)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 16 }}>
+      style={{ position: 'fixed', inset: 0, background: 'rgba(23, 25, 27, 0.48)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 16 }}>
       <div onClick={(e) => e.stopPropagation()}
-        style={{ background: 'rgba(13, 20, 32, 0.96)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-lg)', width: 'min(100%, ' + width + 'px)', maxHeight: '90vh', overflow: 'auto', boxShadow: 'var(--shadow-md)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 20px', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: 'rgba(13, 20, 32, 0.98)', zIndex: 1 }}>
+        style={{ background: '#FFFFFF', border: '1px solid var(--border)', borderRadius: 'var(--radius-lg)', width: 'min(100%, ' + width + 'px)', maxHeight: '90vh', overflow: 'auto', boxShadow: 'var(--shadow-md)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 20px', borderBottom: '1px solid var(--border)', position: 'sticky', top: 0, background: '#FFFFFF', zIndex: 1 }}>
           <h3 style={{ fontSize: 'var(--text-lg)' }}>{title}</h3>
           <button aria-label="Close" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-muted)', display: 'flex' }}>
             <X size={18} />
@@ -120,11 +120,11 @@ export function Drawer({ open, title, onClose, children, footer }: {
   if (!open) return null;
   return createPortal(
     <div role="dialog" aria-modal="true" onClick={onClose}
-      style={{ position: 'fixed', inset: 0, background: 'rgba(5, 7, 11, 0.65)', backdropFilter: 'blur(4px)', zIndex: 90 }}>
+      style={{ position: 'fixed', inset: 0, background: 'rgba(23, 25, 27, 0.40)', backdropFilter: 'blur(3px)', zIndex: 90 }}>
       <aside onClick={(e) => e.stopPropagation()}
         style={{
           position: 'absolute', top: 0, right: 0, bottom: 0, width: 'min(560px, 100vw)',
-          background: 'rgba(13, 20, 32, 0.97)', borderLeft: '1px solid var(--border-strong)', boxShadow: 'var(--shadow-drawer)', display: 'flex', flexDirection: 'column',
+          background: '#FFFFFF', borderLeft: '1px solid var(--border)', boxShadow: 'var(--shadow-drawer)', display: 'flex', flexDirection: 'column',
         }}>
         <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
           <h3 style={{ fontSize: 'var(--text-lg)' }}>{title}</h3>
@@ -169,7 +169,7 @@ export function Pagination({ page, size, totalElements, onPage }: {
 export function EmptyState({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
     <div style={{ textAlign: 'center', padding: '48px 24px', color: 'var(--ink-secondary)' }}>
-      <div style={{ width: 44, height: 44, margin: '0 auto 12px', borderRadius: 'var(--radius-lg)', background: 'var(--blue-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--blue)', fontWeight: 700, fontSize: 18 }}>M</div>
+      <div style={{ width: 44, height: 44, margin: '0 auto 12px', borderRadius: 'var(--radius-lg)', background: '#202124', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#D9FF00', fontWeight: 700, fontSize: 18 }}>G</div>
       <h3 style={{ color: 'var(--ink)', fontSize: 'var(--text-lg)', marginBottom: 6 }}>{title}</h3>
       {description && <p style={{ fontSize: 'var(--text-md)', maxWidth: 460, margin: '0 auto 16px' }}>{description}</p>}
       {action}
@@ -245,8 +245,8 @@ export function ToastHost() {
       {toastItems.map((t) => (
         <div key={t.id}
           style={{
-            background: t.kind === 'success' ? 'var(--success)' : t.kind === 'error' ? 'var(--danger)' : '#111A29',
-            border: '1px solid rgba(148, 163, 184, 0.22)',
+            background: t.kind === 'success' ? 'var(--success)' : t.kind === 'error' ? 'var(--danger)' : '#202124',
+            border: '1px solid rgba(217, 255, 0, 0.22)',
             color: '#fff', padding: '10px 14px', borderRadius: 'var(--radius-md)',
             boxShadow: 'var(--shadow-md)', fontSize: 'var(--text-md)',
           }}>

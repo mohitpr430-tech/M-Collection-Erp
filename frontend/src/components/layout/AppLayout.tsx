@@ -3,7 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Package, FolderTree, Tags, Shapes, Upload, Users, ShieldCheck,
   Building2, Settings, History, Bell, Search, LogOut,
-  Warehouse, Boxes, ScanBarcode, Menu, PanelLeftClose, PanelLeftOpen,
+  Warehouse, Boxes, ScanBarcode, Menu, PanelLeftClose, PanelLeftOpen, Plus,
   Truck, ClipboardList, ShoppingCart, PackageCheck, ReceiptText, Calculator, Undo2,
   ScanBarcode as ScanIcon, ReceiptIndianRupee, HandCoins, BadgeIndianRupee, Settings2,
   FileQuestion, PackageSearch, Landmark,
@@ -22,7 +22,12 @@ interface NavItem {
   group: string;
 }
 
-/** Enterprise Black Glassmorphism App Shell */
+/**
+ * GELAX ERP App Shell (Vault Reference):
+ * - Outer #202124 dark charcoal frame
+ * - Fixed sidebar with independent, hidden-scrollbar vertical scrolling
+ * - Rounded (#22px) bright #F5F6F3 main workspace with its own independent scroll
+ */
 export function AppLayout({ children }: { children: ReactNode }) {
   const { me, hasPermission } = useAuth();
   const navigate = useNavigate();
@@ -44,7 +49,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   }, []);
 
   const nav: NavItem[] = [
-    { group: 'Overview', to: '/', label: 'Dashboard', icon: <LayoutDashboard size={17} /> },
+    { group: 'Menu', to: '/', label: 'Dashboard', icon: <LayoutDashboard size={17} /> },
     { group: 'Catalog', to: '/products', label: 'Products', icon: <Package size={17} />, permission: 'PRODUCT_VIEW' },
     { group: 'Catalog', to: '/categories', label: 'Categories', icon: <FolderTree size={17} />, permission: 'CATEGORY_VIEW' },
     { group: 'Catalog', to: '/brands', label: 'Brands', icon: <Tags size={17} />, permission: 'BRAND_VIEW' },
@@ -78,12 +83,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
     { group: 'Wholesale', to: '/wholesale/returns', label: 'Returns & Credit Notes', icon: <Undo2 size={17} />, permission: 'WHOLESALE_ACCESS' },
     { group: 'Finance & Tax', to: '/finance', label: 'Finance', icon: <Calculator size={17} />, permission: 'ACCOUNTING_VIEW' },
     { group: 'Finance & Tax', to: '/gst', label: 'GST', icon: <BadgeIndianRupee size={17} />, permission: 'GST_VIEW' },
-    { group: 'System & Admin', to: '/integrations', label: 'Integrations', icon: <Landmark size={17} />, permission: 'INTEGRATION_ACCESS' },
-    { group: 'System & Admin', to: '/users', label: 'Users', icon: <Users size={17} />, permission: 'USER_VIEW' },
-    { group: 'System & Admin', to: '/roles', label: 'Roles', icon: <ShieldCheck size={17} />, permission: 'ROLE_VIEW' },
-    { group: 'System & Admin', to: '/audit', label: 'Audit Log', icon: <History size={17} />, permission: 'AUDIT_VIEW' },
-    { group: 'System & Admin', to: '/settings/company', label: 'Company', icon: <Building2 size={17} />, permission: 'COMPANY_VIEW' },
-    { group: 'System & Admin', to: '/settings/system', label: 'System Settings', icon: <Settings size={17} />, permission: 'SETTINGS_VIEW' },
+    { group: 'General', to: '/integrations', label: 'Integrations', icon: <Landmark size={17} />, permission: 'INTEGRATION_ACCESS' },
+    { group: 'General', to: '/users', label: 'Users', icon: <Users size={17} />, permission: 'USER_VIEW' },
+    { group: 'General', to: '/roles', label: 'Roles', icon: <ShieldCheck size={17} />, permission: 'ROLE_VIEW' },
+    { group: 'General', to: '/audit', label: 'Audit Log', icon: <History size={17} />, permission: 'AUDIT_VIEW' },
+    { group: 'General', to: '/settings/company', label: 'Company', icon: <Building2 size={17} />, permission: 'COMPANY_VIEW' },
+    { group: 'General', to: '/settings/system', label: 'System Settings', icon: <Settings size={17} />, permission: 'SETTINGS_VIEW' },
   ];
 
   const visibleNav = nav.filter((n) => !n.permission || hasPermission(n.permission));
@@ -106,44 +111,61 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const sidebarW = collapsed ? 'var(--sidebar-width-collapsed)' : 'var(--sidebar-width)';
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg-primary)' }}>
+    <div className="erp-shell">
       <style>{`
-        .erp-sidebar-desktop { display: flex; }
+        .erp-shell {
+          display: flex;
+          height: 100vh;
+          overflow: hidden;
+          background: var(--sidebar-bg);
+        }
+        .erp-sidebar-desktop {
+          display: flex;
+          flex-direction: column;
+          flex-shrink: 0;
+          height: 100vh;
+          background: var(--sidebar-bg);
+          color: #D1D5CF;
+          transition: width 180ms ease;
+          z-index: 40;
+        }
+        .erp-workspace-panel {
+          flex: 1;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          margin: 10px 10px 10px 0;
+          border-radius: 22px;
+          background: var(--workspace);
+          overflow: hidden;
+          box-shadow: 0 10px 36px rgba(0, 0, 0, 0.30);
+        }
         .erp-mobile-menu-btn { display: none !important; }
         @media (max-width: 900px) {
+          .erp-shell { height: auto; min-height: 100vh; overflow: visible; background: var(--workspace); }
           .erp-sidebar-desktop { display: none !important; }
+          .erp-workspace-panel { margin: 0; border-radius: 0; box-shadow: none; height: auto; min-height: 100vh; overflow: visible; }
           .erp-mobile-menu-btn { display: inline-flex !important; }
         }
       `}</style>
 
-      {/* Desktop Sidebar */}
-      <aside className="erp-sidebar-desktop" style={{
-        width: sidebarW,
-        background: 'var(--bg-sidebar)',
-        borderRight: '1px solid var(--border)',
-        color: '#A8B7C8',
-        flexDirection: 'column',
-        flexShrink: 0,
-        position: 'sticky',
-        top: 0,
-        height: '100vh',
-        transition: 'width 180ms ease',
-        zIndex: 40,
-      }}>
+      {/* Fixed Sidebar with Independent Hidden-Scrollbar Scrolling */}
+      <aside className="erp-sidebar-desktop" style={{ width: sidebarW }}>
+        {/* Anchored Logo Header */}
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'space-between',
-          gap: 8, padding: collapsed ? '14px 10px' : '14px 14px',
-          borderBottom: '1px solid var(--border)', height: 'var(--topbar-height)',
+          gap: 8, padding: collapsed ? '14px 10px' : '14px 16px',
+          borderBottom: '1px solid rgba(255, 255, 255, 0.07)', height: 64, flexShrink: 0,
         }}>
           <Link to="/" style={{ display: 'flex', alignItems: 'center', textDecoration: 'none' }}>
-            <BrandLogo size={32} compact={collapsed} />
+            <BrandLogo dark compact={collapsed} scale={0.78} />
           </Link>
           {!collapsed && (
             <button
               aria-label="Collapse sidebar"
               onClick={() => setCollapsed(true)}
               style={{
-                background: 'none', border: 'none', color: '#718096', cursor: 'pointer',
+                background: 'none', border: 'none', color: '#8A9189', cursor: 'pointer',
                 display: 'flex', padding: 4, borderRadius: 6,
               }}
             >
@@ -157,21 +179,27 @@ export function AppLayout({ children }: { children: ReactNode }) {
             aria-label="Expand sidebar"
             onClick={() => setCollapsed(false)}
             style={{
-              background: 'none', border: 'none', color: '#718096', cursor: 'pointer',
-              display: 'flex', justifyContent: 'center', padding: '10px 0', borderBottom: '1px solid var(--border)',
+              background: 'none', border: 'none', color: '#8A9189', cursor: 'pointer',
+              display: 'flex', justifyContent: 'center', padding: '10px 0',
+              borderBottom: '1px solid rgba(255,255,255,0.07)', flexShrink: 0,
             }}
           >
             <PanelLeftOpen size={16} />
           </button>
         )}
 
-        <nav style={{ flex: 1, padding: '10px 10px', overflowY: 'auto' }} aria-label="Primary">
+        {/* Independent Scrollable Nav (No Visible Scrollbar) */}
+        <nav
+          className="no-scrollbar"
+          style={{ flex: 1, minHeight: 0, padding: '12px 10px', overflowY: 'auto', overscrollBehavior: 'contain' }}
+          aria-label="Primary"
+        >
           {groups.map((g) => (
             <div key={g} style={{ marginBottom: 14 }}>
               {!collapsed && (
                 <div style={{
                   fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.09em',
-                  color: '#5A697E', padding: '4px 10px 6px',
+                  color: '#777D78', padding: '4px 10px 6px',
                 }}>
                   {g}
                 </div>
@@ -189,46 +217,45 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     gap: 10,
                     padding: collapsed ? '9px 0' : '8px 11px',
                     margin: '2px 0',
-                    borderRadius: 8,
+                    borderRadius: 10,
                     fontSize: 13.5,
-                    background: isActive ? 'linear-gradient(90deg, #1769FF 0%, #238BFF 100%)' : 'transparent',
-                    boxShadow: isActive ? '0 4px 14px rgba(23, 105, 255, 0.30)' : 'none',
-                    color: isActive ? '#FFFFFF' : '#A8B7C8',
+                    background: isActive ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
+                    borderLeft: !collapsed && isActive ? '3px solid #D9FF00' : '3px solid transparent',
+                    color: isActive ? '#FFFFFF' : '#A8AEA7',
                     textDecoration: 'none',
                     fontWeight: isActive ? 600 : 500,
                     transition: 'background 140ms ease, color 140ms ease',
                   })}
                 >
-                  <span style={{ display: 'flex', flexShrink: 0 }}>{n.icon}</span>
-                  {!collapsed && <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.label}</span>}
+                  {({ isActive }) => (
+                    <>
+                      <span style={{ display: 'flex', flexShrink: 0, color: isActive ? '#D9FF00' : 'inherit' }}>{n.icon}</span>
+                      {!collapsed && <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{n.label}</span>}
+                    </>
+                  )}
                 </NavLink>
               ))}
             </div>
           ))}
         </nav>
 
-        <div style={{ padding: 12, borderTop: '1px solid var(--border)' }}>
-          {!collapsed && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, fontSize: 11, color: '#10B981' }}>
-              <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#10B981', boxShadow: '0 0 8px #10B981' }} />
-              System Online
-            </div>
-          )}
+        {/* Anchored Bottom Profile & Sign Out */}
+        <div style={{ padding: 12, borderTop: '1px solid rgba(255, 255, 255, 0.08)', background: 'var(--sidebar-bg-deep)', flexShrink: 0 }}>
           {!collapsed && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
               <div aria-hidden style={{
                 width: 30, height: 30, borderRadius: '50%',
-                background: 'linear-gradient(135deg, #1769FF, #38BDF8)',
-                color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                background: '#D9FF00', color: '#080A09',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontSize: 12, fontWeight: 700, flexShrink: 0,
               }}>
                 {me?.fullName?.slice(0, 1).toUpperCase() ?? 'U'}
               </div>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontWeight: 600, fontSize: 13, color: '#F8FAFC', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <div style={{ fontWeight: 600, fontSize: 13, color: '#FFFFFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {me?.fullName}
                 </div>
-                <div style={{ color: '#718096', fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <div style={{ color: '#8A9189', fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {me?.email}
                 </div>
               </div>
@@ -239,45 +266,47 @@ export function AppLayout({ children }: { children: ReactNode }) {
             title="Sign out"
             style={{
               display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'flex-start',
-              gap: 8, background: 'rgba(148, 163, 184, 0.08)', border: '1px solid var(--border)',
-              color: '#A8B7C8', borderRadius: 8, padding: '7px 10px', width: '100%', cursor: 'pointer', fontSize: 13,
+              gap: 8, background: 'rgba(255, 255, 255, 0.06)', border: '1px solid rgba(255, 255, 255, 0.10)',
+              color: '#D1D5CF', borderRadius: 8, padding: '7px 10px', width: '100%', cursor: 'pointer', fontSize: 13,
             }}
           >
             <LogOut size={15} /> {!collapsed && 'Sign out'}
           </button>
+          {!collapsed && (
+            <div style={{ marginTop: 8, fontSize: 10, color: '#777D78', textAlign: 'center' }}>
+              Powered by Geeta Laxmi Enterprise
+            </div>
+          )}
         </div>
       </aside>
 
-      {/* Main Workspace */}
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+      {/* Rounded Bright Workspace Panel (Vault Reference) */}
+      <div className="erp-workspace-panel">
         <header style={{
           height: 'var(--topbar-height)',
-          background: 'rgba(9, 13, 20, 0.82)',
-          backdropFilter: 'blur(16px)',
-          WebkitBackdropFilter: 'blur(16px)',
+          background: '#FFFFFF',
           borderBottom: '1px solid var(--border)',
           display: 'flex',
           alignItems: 'center',
           gap: 12,
           padding: '0 22px',
-          position: 'sticky',
-          top: 0,
-          zIndex: 50,
+          flexShrink: 0,
+          zIndex: 30,
         }}>
           <button
             className="erp-mobile-menu-btn"
             aria-label="Toggle menu"
             onClick={() => setSidebarOpen((o) => !o)}
             style={{
-              background: 'rgba(17, 26, 41, 0.8)', border: '1px solid var(--border)',
-              borderRadius: 8, cursor: 'pointer', color: '#F8FAFC', padding: 7,
+              background: '#F5F6F3', border: '1px solid var(--border)',
+              borderRadius: 8, cursor: 'pointer', color: '#202124', padding: 7,
             }}
           >
             <Menu size={18} />
           </button>
 
-          <form onSubmit={onSearch} style={{ flex: 1, maxWidth: 460, position: 'relative' }} role="search">
-            <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#718096' }} aria-hidden />
+          <form onSubmit={onSearch} style={{ flex: 1, maxWidth: 440, position: 'relative' }} role="search">
+            <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-muted)' }} aria-hidden />
             <input
               ref={searchRef}
               className="input"
@@ -285,11 +314,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
               aria-label="Global search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              style={{ paddingLeft: 36, paddingRight: 60, height: 36, background: 'rgba(13, 20, 32, 0.78)' }}
+              style={{ paddingLeft: 36, paddingRight: 16, height: 37, background: '#F5F6F3', border: '1px solid var(--border)', borderRadius: 10 }}
             />
-            <span aria-hidden style={{
+            <span className="hide-sm" aria-hidden style={{
               position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)',
-              fontSize: 11, color: '#718096', background: 'rgba(148, 163, 184, 0.1)',
+              fontSize: 11, color: 'var(--ink-muted)', background: '#FFFFFF',
               border: '1px solid var(--border)', borderRadius: 4, padding: '1px 6px',
             }}>
               Ctrl+K
@@ -304,8 +333,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
               aria-label="System settings"
               style={{
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                width: 34, height: 34, borderRadius: 8, color: '#A8B7C8',
-                background: 'rgba(17, 26, 41, 0.7)', border: '1px solid var(--border)',
+                width: 36, height: 36, borderRadius: 10, color: '#202124',
+                background: '#F5F6F3', border: '1px solid var(--border)',
               }}
             >
               <Settings size={16} />
@@ -317,26 +346,36 @@ export function AppLayout({ children }: { children: ReactNode }) {
             onClick={() => setNotifOpen(true)}
             style={{
               display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              width: 34, height: 34, borderRadius: 8, color: '#A8B7C8', cursor: 'pointer',
-              background: 'rgba(17, 26, 41, 0.7)', border: '1px solid var(--border)',
+              width: 36, height: 36, borderRadius: 10, color: '#202124', cursor: 'pointer',
+              background: '#F5F6F3', border: '1px solid var(--border)',
             }}
           >
             <Bell size={16} />
           </button>
 
+          {hasPermission('PRODUCT_CREATE') && (
+            <Link
+              to="/products/new"
+              className="btn btn-primary hide-sm"
+              style={{ height: 36, padding: '0 14px', fontSize: 13, borderRadius: 10, textDecoration: 'none' }}
+            >
+              Add New Product <Plus size={15} />
+            </Link>
+          )}
+
           <Link
             to="/profile"
             aria-label="My profile"
             style={{
-              display: 'flex', alignItems: 'center', gap: 9, padding: '4px 10px 4px 5px',
-              borderRadius: 999, background: 'rgba(17, 26, 41, 0.75)', border: '1px solid var(--border)',
-              color: '#F8FAFC', fontSize: 13, fontWeight: 500,
+              display: 'flex', alignItems: 'center', gap: 8, padding: '4px 10px 4px 5px',
+              borderRadius: 999, background: '#F5F6F3', border: '1px solid var(--border)',
+              color: '#202124', fontSize: 13, fontWeight: 600,
             }}
           >
             <span style={{
               width: 26, height: 26, borderRadius: '50%',
-              background: 'linear-gradient(135deg, #1769FF, #38BDF8)',
-              display: 'grid', placeItems: 'center', fontSize: 11, fontWeight: 700, color: '#fff',
+              background: '#202124', color: '#D9FF00',
+              display: 'grid', placeItems: 'center', fontSize: 11, fontWeight: 700,
             }}>
               {me?.fullName?.slice(0, 1).toUpperCase() ?? 'U'}
             </span>
@@ -344,20 +383,23 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </Link>
         </header>
 
+        {/* Independent Main Content Scrolling */}
         <main className="page-enter" style={{
-          padding: '22px clamp(14px, 3vw, 28px)',
-          maxWidth: 'var(--content-max)',
-          width: '100%',
-          margin: '0 auto',
           flex: 1,
+          minHeight: 0,
+          overflowY: 'auto',
+          overscrollBehavior: 'contain',
+          padding: '22px clamp(14px, 3vw, 28px)',
         }}>
-          {children}
+          <div style={{ maxWidth: 'var(--content-max)', width: '100%', margin: '0 auto' }}>
+            {children}
+          </div>
         </main>
       </div>
 
       {/* Mobile Navigation Drawer */}
-      <Drawer open={sidebarOpen} title="Navigation" onClose={() => setSidebarOpen(false)}>
-        <nav style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <Drawer open={sidebarOpen} title="GELAX ERP Navigation" onClose={() => setSidebarOpen(false)}>
+        <nav className="no-scrollbar" aria-label="Primary" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {visibleNav.map((n) => (
             <NavLink
               key={n.to}
@@ -366,9 +408,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
               onClick={() => setSidebarOpen(false)}
               style={({ isActive }) => ({
                 display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px',
-                borderRadius: 8, textDecoration: 'none', fontWeight: 500,
-                background: isActive ? 'var(--blue-soft)' : 'transparent',
-                color: isActive ? '#38BDF8' : '#F8FAFC',
+                borderRadius: 8, textDecoration: 'none', fontWeight: 600,
+                background: isActive ? '#202124' : 'transparent',
+                color: isActive ? '#D9FF00' : '#202124',
               })}
             >
               {n.icon} {n.label}
