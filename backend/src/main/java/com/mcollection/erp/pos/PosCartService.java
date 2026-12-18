@@ -178,6 +178,11 @@ public class PosCartService {
         if (req.customerMobile() != null) cart.setCustomerMobile(req.customerMobile());
         if (req.customerGstin() != null) cart.setCustomerGstin(req.customerGstin().trim().toUpperCase());
         if (req.customerState() != null) cart.setCustomerState(req.customerState().trim().toUpperCase());
+        if (req.salesChannel() != null && !req.salesChannel().isBlank()) cart.setSalesChannel(req.salesChannel().trim().toUpperCase());
+        if (req.customerAddress() != null) cart.setCustomerAddress(req.customerAddress());
+        if (req.customerCity() != null) cart.setCustomerCity(req.customerCity());
+        if (req.customerVillage() != null) cart.setCustomerVillage(req.customerVillage());
+        if (req.customerPincode() != null) cart.setCustomerPincode(req.customerPincode());
         if (req.invoiceDiscountPercent() != null) {
             if (req.invoiceDiscountPercent().signum() < 0
                     || req.invoiceDiscountPercent().compareTo(new BigDecimal("100")) > 0) {

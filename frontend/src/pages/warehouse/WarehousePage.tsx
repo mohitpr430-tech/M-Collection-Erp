@@ -6,6 +6,7 @@ import {
 } from '../../components/ui';
 import { warehousesApi, type WarehouseView, type LocationView, type CapacityView } from '../../api/entities';
 import { gelaxApi } from '../../api/gelax';
+import { ProductThumbnail } from '../../components/ui/ProductThumbnail';
 import { shelfState as shelfStateOf, capacityPercent } from '../../lib/stock';
 import { useAuth } from '../../auth/AuthContext';
 
@@ -59,6 +60,32 @@ export function WarehousePage() {
     enabled: !!warehouse,
   });
   const [expandedRackId, setExpandedRackId] = useState<string | null>(null);
+  const [rackFilter, setRackFilter] = useState('');
+  const [transferItem, setTransferItem] = useState<any | null>(null);
+  const [transferToLocId, setTransferToLocId] = useState('');
+  const [transferQty, setTransferQty] = useState('1');
+  const [transferReason, setTransferReason] = useState('');
+
+  const doTransfer = useMutation({
+    mutationFn: () => gelaxApi.transferRackStock({
+      warehouseId: warehouse!.id,
+      fromLocationId: transferItem.fromLocationId,
+      toLocationId: transferToLocId,
+      variantId: transferItem.variantId,
+      quantity: Number(transferQty),
+      reason: transferReason || undefined,
+    }),
+    onSuccess: (res) => {
+      toast('success', `Transferred ${res.quantity} pairs (${res.movementNo})`);
+      setTransferItem(null);
+      setTransferToLocId('');
+      setTransferQty('1');
+      setTransferReason('');
+      void queryClient.invalidateQueries({ queryKey: ['warehouse-racks-overview', warehouse?.id] });
+      void queryClient.invalidateQueries({ queryKey: ['locations', warehouse?.id] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Transfer failed'),
+  });
 
   const racks = useMemo(
     () => (locations.data ?? []).filter((l) => l.locationType === 'RACK'),
@@ -168,7 +195,20 @@ export function WarehousePage() {
 
           {(racksOverview.data?.racks ?? []).length > 0 && (
             <div className="card" style={{ marginBottom: 14, overflowX: 'auto' }}>
-              <h3 style={{ margin: '0 0 10px', color: 'var(--navy)' }}>Real-Time Rack &amp; Shelf Inventory</h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                <div>
+                  <h3 style={{ margin: 0, color: 'var(--navy)' }}>Real-Time Rack &amp; Shelf Inventory</h3>
+                  <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
+                    Racks: {(racksOverview.data?.racks ?? []).length} · Occupied: {(racksOverview.data?.racks ?? []).filter((r: any) => r.status === 'Occupied').length} · Empty: {(racksOverview.data?.racks ?? []).filter((r: any) => r.status !== 'Occupied').length} · Total Pairs: {(racksOverview.data?.racks ?? []).reduce((a: number, r: any) => a + Number(r.totalPairs ?? 0), 0)}
+                  </div>
+                </div>
+                <Input
+                  placeholder="Filter by product, code, size, origin..."
+                  value={rackFilter}
+                  onChange={(e) => setRackFilter(e.target.value)}
+                  style={{ width: 250 }}
+                />
+              </div>
               <table className="table">
                 <thead>
                   <tr>
@@ -181,7 +221,19 @@ export function WarehousePage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(racksOverview.data?.racks ?? []).map((r: any) => (
+                  {(racksOverview.data?.racks ?? []).map((r: any) => {
+                    const q = rackFilter.trim().toLowerCase();
+                    const filteredShelves = (r.shelves ?? []).map((s: any) => ({
+                      ...s,
+                      items: !q ? (s.items ?? []) : (s.items ?? []).filter((it: any) =>
+                        String(it.productCode || '').toLowerCase().includes(q)
+                        || String(it.productName || '').toLowerCase().includes(q)
+                        || String(it.sizeValue || '').toLowerCase().includes(q)
+                        || String(it.origin || '').toLowerCase().includes(q)
+                      ),
+                    }));
+                    const isExpanded = expandedRackId === r.rackId || (Boolean(q) && filteredShelves.some((s: any) => s.items.length > 0));
+                    return (
                     <>
                       <tr key={r.rackId}>
                         <td style={{ fontWeight: 600 }}>{r.rackCode} {r.rackName ? `— ${r.rackName}` : ''}</td>
@@ -191,28 +243,47 @@ export function WarehousePage() {
                         <td><StatusBadge status={r.status} /></td>
                         <td style={{ textAlign: 'right' }}>
                           <button type="button" style={act} onClick={() => setExpandedRackId(expandedRackId === r.rackId ? null : r.rackId)}>
-                            {expandedRackId === r.rackId ? 'Hide shelves' : 'View shelves'}
+                            {isExpanded ? 'Hide shelves' : 'View shelves'}
                           </button>
                         </td>
                       </tr>
-                      {expandedRackId === r.rackId && (
+                      {isExpanded && (
                         <tr key={`${r.rackId}-shelves`}>
                           <td colSpan={6} style={{ background: '#F8F9F6', padding: 12 }}>
                             <div style={{ display: 'grid', gap: 8 }}>
-                              {(r.shelves ?? []).map((s: any) => (
+                              {filteredShelves.map((s: any) => (
                                 <div key={s.locationId} style={{ background: '#fff', border: '1px solid var(--border)', borderRadius: 10, padding: 10 }}>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, marginBottom: 4 }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, marginBottom: 6 }}>
                                     <span>Shelf {s.shelfCode} {s.shelfName ? `(${s.shelfName})` : ''}</span>
                                     <span>{s.totalPairs} pairs</span>
                                   </div>
                                   {(s.items ?? []).length === 0 ? (
                                     <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Empty shelf</div>
                                   ) : (
-                                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
+                                    <div style={{ display: 'grid', gap: 6 }}>
                                       {s.items.map((it: any, idx: number) => (
-                                        <span key={idx} style={{ background: '#F5F6F3', padding: '3px 8px', borderRadius: 6, border: '1px solid var(--border)' }}>
-                                          {it.productCode} · Size {it.sizeValue} ({it.packaging === 'WITHOUT_BOX' ? 'No Box' : 'Box'}): <strong>{it.qty}</strong>
-                                        </span>
+                                        <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: '#F5F6F3', padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border)', flexWrap: 'wrap' }}>
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                            <ProductThumbnail mainImageId={it.mainImageId} alt={it.productName} size={32} />
+                                            <div style={{ fontSize: 12.5 }}>
+                                              <strong>{it.productName}</strong> ({it.productCode}) · {it.origin} · Size <strong>{it.sizeValue}</strong> ({it.packaging === 'WITHOUT_BOX' ? 'No Box' : 'Box'}): <strong>{it.qty} pairs</strong>
+                                            </div>
+                                          </div>
+                                          {hasPermission('INVENTORY_MOVEMENT_CREATE') && it.variantId && (
+                                            <Button
+                                              type="button"
+                                              small
+                                              variant="secondary"
+                                              onClick={() => {
+                                                setTransferItem({ ...it, fromLocationId: s.locationId, fromShelfCode: s.shelfCode });
+                                                setTransferQty('1');
+                                                setTransferToLocId('');
+                                              }}
+                                            >
+                                              Transfer Stock
+                                            </Button>
+                                          )}
+                                        </div>
                                       ))}
                                     </div>
                                   )}
@@ -223,10 +294,54 @@ export function WarehousePage() {
                         </tr>
                       )}
                     </>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
+          )}
+
+          {transferItem && (
+            <Modal open={!!transferItem} title="Transfer Stock Between Racks / Shelves" onClose={() => setTransferItem(null)} width={480}>
+              <div style={{ display: 'grid', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 10, background: '#F5F6F3', borderRadius: 10 }}>
+                  <ProductThumbnail mainImageId={transferItem.mainImageId} alt={transferItem.productName} size={42} />
+                  <div style={{ fontSize: 13 }}>
+                    <div style={{ fontWeight: 700 }}>{transferItem.productName} ({transferItem.productCode})</div>
+                    <div style={{ color: 'var(--ink-secondary)' }}>
+                      {transferItem.origin} · Size {transferItem.sizeValue} · {transferItem.packaging === 'WITHOUT_BOX' ? 'Without Box' : 'With Box'}
+                    </div>
+                    <div style={{ color: 'var(--ink-muted)' }}>From: <strong>{transferItem.fromShelfCode}</strong> · Available: <strong>{transferItem.qty} pairs</strong></div>
+                  </div>
+                </div>
+                <Field label="Destination Rack / Shelf" required>
+                  <Select value={transferToLocId} onChange={(e) => setTransferToLocId(e.target.value)}>
+                    <option value="">— Select destination shelf —</option>
+                    {(locations.data ?? [])
+                      .filter((l) => (l.locationType === 'SHELF' || l.locationType === 'BIN') && l.id !== transferItem.fromLocationId)
+                      .map((l) => (
+                        <option key={l.id} value={l.id}>{l.code} — {l.name}</option>
+                      ))}
+                  </Select>
+                </Field>
+                <Field label="Transfer Quantity (Pairs)" required>
+                  <Input type="number" min="1" max={Number(transferItem.qty)} value={transferQty} onChange={(e) => setTransferQty(e.target.value)} />
+                </Field>
+                <Field label="Transfer Reason">
+                  <Input value={transferReason} onChange={(e) => setTransferReason(e.target.value)} placeholder="Rack reorganization" />
+                </Field>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 6 }}>
+                  <Button type="button" variant="secondary" onClick={() => setTransferItem(null)}>Cancel</Button>
+                  <Button
+                    type="button"
+                    disabled={!transferToLocId || Number(transferQty) <= 0 || Number(transferQty) > Number(transferItem.qty) || doTransfer.isPending}
+                    onClick={() => doTransfer.mutate()}
+                  >
+                    {doTransfer.isPending ? 'Transferring…' : 'Confirm Transfer'}
+                  </Button>
+                </div>
+              </div>
+            </Modal>
           )}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 14 }}>

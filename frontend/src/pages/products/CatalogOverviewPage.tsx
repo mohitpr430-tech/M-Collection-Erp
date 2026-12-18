@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Package, QrCode, Search, ArrowLeft } from 'lucide-react';
 import { gelaxApi } from '../../api/gelax';
 import { PageHeader, Spinner, ErrorState, StatusBadge } from '../../components/ui';
+import { ProductThumbnail } from '../../components/ui/ProductThumbnail';
 
 export function CatalogOverviewPage() {
   const [origin, setOrigin] = useState<'ALL' | 'CHINA' | 'INDIA'>('ALL');
@@ -139,9 +140,14 @@ export function CatalogOverviewPage() {
             ) : items.map((p) => (
               <tr key={p.id}>
                 <td>
-                  <div style={{ fontWeight: 600, color: '#202124' }}>{p.name}</div>
-                  <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                    {p.modelName}{p.qualityGrade ? ` · ${p.qualityGrade}` : ''}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <ProductThumbnail mainImageId={p.mainImageId} alt={p.name} size={40} />
+                    <div>
+                      <div style={{ fontWeight: 600, color: '#202124' }}>{p.name}</div>
+                      <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                        {p.modelName}{p.qualityGrade ? ` · ${p.qualityGrade}` : ''}
+                      </div>
+                    </div>
                   </div>
                 </td>
                 <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{p.code}</td>

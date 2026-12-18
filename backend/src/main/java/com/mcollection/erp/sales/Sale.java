@@ -25,6 +25,8 @@ public class Sale extends VersionedEntity {
     public static final String PAY_PENDING = "PENDING";
     public static final String PAY_PARTIALLY_PAID = "PARTIALLY_PAID";
     public static final String PAY_PAID = "PAID";
+    public static final String PAY_UNPAID = "UNPAID";
+    public static final String PAY_COD_DUE = "COD_DUE";
 
     @Column(name = "company_id", nullable = false)
     private UUID companyId;
@@ -64,6 +66,21 @@ public class Sale extends VersionedEntity {
 
     @Column(name = "customer_state", length = 80)
     private String customerState;
+
+    @Column(name = "sales_channel", nullable = false, length = 40)
+    private String salesChannel = "PHYSICAL_SHOP";
+
+    @Column(name = "customer_address", length = 300)
+    private String customerAddress;
+
+    @Column(name = "customer_city", length = 100)
+    private String customerCity;
+
+    @Column(name = "customer_village", length = 100)
+    private String customerVillage;
+
+    @Column(name = "customer_pincode", length = 20)
+    private String customerPincode;
 
     @Column(name = "subtotal", nullable = false, precision = 19, scale = 4)
     private BigDecimal subtotal = BigDecimal.ZERO;
@@ -140,6 +157,16 @@ public class Sale extends VersionedEntity {
     public void setCustomerGstin(String v) { this.customerGstin = v; }
     public String getCustomerState() { return customerState; }
     public void setCustomerState(String v) { this.customerState = v; }
+    public String getSalesChannel() { return salesChannel; }
+    public void setSalesChannel(String v) { this.salesChannel = v; }
+    public String getCustomerAddress() { return customerAddress; }
+    public void setCustomerAddress(String v) { this.customerAddress = v; }
+    public String getCustomerCity() { return customerCity; }
+    public void setCustomerCity(String v) { this.customerCity = v; }
+    public String getCustomerVillage() { return customerVillage; }
+    public void setCustomerVillage(String v) { this.customerVillage = v; }
+    public String getCustomerPincode() { return customerPincode; }
+    public void setCustomerPincode(String v) { this.customerPincode = v; }
     public BigDecimal getSubtotal() { return subtotal; }
     public void setSubtotal(BigDecimal v) { this.subtotal = v; }
     public BigDecimal getItemDiscountTotal() { return itemDiscountTotal; }

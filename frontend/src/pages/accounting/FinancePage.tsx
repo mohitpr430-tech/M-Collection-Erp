@@ -24,6 +24,7 @@ export default function FinancePage() {
   const tabs: Tab[] = [
     'dashboard',
     'sales report',
+    'pending payments',
     ...(canSeeProfit ? ['admin p&l' as const] : []),
     'chart of accounts', 'journals', 'reports', 'bank', 'expenses', 'periods', 'assets', 'events',
   ];
@@ -39,6 +40,7 @@ export default function FinancePage() {
       </div>
       {tab === 'dashboard' && <Dashboard />}
       {tab === 'sales report' && <SalesReportTab initialPreset={initialPreset || 'today'} />}
+      {tab === 'pending payments' && <PendingPaymentsTab />}
       {tab === 'admin p&l' && canSeeProfit && <AdminProfitTab />}
       {tab === 'chart of accounts' && <ChartOfAccounts />}
       {tab === 'journals' && <Journals />}
@@ -52,7 +54,7 @@ export default function FinancePage() {
   );
 }
 
-type Tab = 'dashboard' | 'sales report' | 'admin p&l' | 'chart of accounts' | 'journals' | 'reports' | 'bank'
+type Tab = 'dashboard' | 'sales report' | 'pending payments' | 'admin p&l' | 'chart of accounts' | 'journals' | 'reports' | 'bank'
   | 'expenses' | 'periods' | 'assets' | 'events';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -1033,7 +1035,7 @@ function SalesReportTab({ initialPreset }: { initialPreset: string }) {
               POS GST: {posSettingsQ.data.gstEnabled ? 'ON' : 'OFF'} (Toggle)
             </Button>
           )}
-          <Button small variant="secondary" onClick={() => window.print()}>Print / PDF</Button>
+          <Button small variant="secondary" onClick={() => window.print()}>Generate Daily Report PDF</Button>
         </div>
       </div>
 
@@ -1046,7 +1048,7 @@ function SalesReportTab({ initialPreset }: { initialPreset: string }) {
             <div className="card" style={{ background: '#202124', color: '#fff' }}>
               <div style={{ fontSize: 12, color: '#A8AEA7' }}>Total Sales ({d.from} to {d.to})</div>
               <div style={{ fontSize: 24, fontWeight: 700, color: '#D9FF00', marginTop: 4 }}>{formatInr(Number(d.totalSales ?? 0))}</div>
-              <div style={{ fontSize: 12, color: '#A8AEA7' }}>{d.totalBills} bills · {d.totalPairsSold} pairs</div>
+              <div style={{ fontSize: 12, color: '#A8AEA7' }}>{d.totalCustomers ?? 0} buyers · {d.totalBills} invoices · {d.totalPairsSold} pairs</div>
             </div>
             <div className="card">
               <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>China Product Sales</div>
@@ -1064,6 +1066,34 @@ function SalesReportTab({ initialPreset }: { initialPreset: string }) {
               <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Pending: {formatInr(Number(d.pendingAmount ?? 0))} · GST: {formatInr(Number(d.gstTotal ?? 0))}</div>
             </div>
           </div>
+
+          {(d.byChannel ?? []).length > 0 && (
+            <div className="card" style={{ overflowX: 'auto' }}>
+              <h3 style={{ fontSize: 15, marginBottom: 10 }}>Channel-wise Sales Breakdown</h3>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Channel</th>
+                    <th style={{ textAlign: 'right' }}>Customers / Buyers</th>
+                    <th style={{ textAlign: 'right' }}>Invoices</th>
+                    <th style={{ textAlign: 'right' }}>Pairs Sold</th>
+                    <th style={{ textAlign: 'right' }}>Sales</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(d.byChannel ?? []).map((ch: any) => (
+                    <tr key={ch.channel}>
+                      <td style={{ fontWeight: 600 }}>{ch.channel}</td>
+                      <td style={{ textAlign: 'right' }}>{ch.customers ?? 0}</td>
+                      <td style={{ textAlign: 'right' }}>{ch.invoices ?? 0}</td>
+                      <td style={{ textAlign: 'right' }}>{ch.pairs ?? 0}</td>
+                      <td style={{ textAlign: 'right', fontWeight: 700 }}>{formatInr(Number(ch.amount ?? 0))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           <div className="card" style={{ overflowX: 'auto' }}>
             <h3 style={{ fontSize: 15, marginBottom: 10 }}>Invoices ({(d.invoices ?? []).length})</h3>
@@ -1199,6 +1229,101 @@ function AdminProfitTab() {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+function PendingPaymentsTab() {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [q, setQ] = useState('');
+
+  const listQ = useQuery({
+    queryKey: ['finance-pending-payments', from, to, q],
+    queryFn: () => gelaxApi.pendingPayments({ from: from || undefined, to: to || undefined, q: q || undefined }),
+  });
+
+  const rows = listQ.data ?? [];
+
+  const whatsappUrl = (r: any) => {
+    const digits = String(r.customerMobile || '').replace(/\D/g, '');
+    const phone = digits.length === 10 ? `91${digits}` : digits;
+    const msg = `Hello ${r.customerName}, reminder from GELAX ERP (Geeta Laxmi Enterprise) regarding Invoice ${r.invoiceNo} dated ${r.invoiceDate}. Pending balance: ${formatInr(Number(r.balanceDue ?? 0))}. Kindly share payment update. Thank you!`;
+    return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+  };
+
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      <div className="card" style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <Field label="Customer / Mobile / Invoice">
+          <Input placeholder="Search..." value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 220 }} />
+        </Field>
+        <Field label="From Date">
+          <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </Field>
+        <Field label="To Date">
+          <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        </Field>
+      </div>
+
+      {listQ.isLoading && <Spinner label="Loading pending payments" />}
+      {listQ.isError && <ErrorState message={(listQ.error as Error).message} />}
+
+      {!listQ.isLoading && !listQ.isError && (
+        <div className="card" style={{ overflowX: 'auto' }}>
+          <h3 style={{ fontSize: 15, marginBottom: 10 }}>Pending Payments / Outstanding ({rows.length})</h3>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Customer</th>
+                <th>Mobile</th>
+                <th>Channel</th>
+                <th>Invoice</th>
+                <th>Date</th>
+                <th style={{ textAlign: 'right' }}>Invoice Total</th>
+                <th style={{ textAlign: 'right' }}>Received</th>
+                <th style={{ textAlign: 'right' }}>Remaining Due</th>
+                <th>Status</th>
+                <th style={{ textAlign: 'right' }}>Days</th>
+                <th style={{ textAlign: 'right' }}>Reminder</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <tr><td colSpan={11} style={{ textAlign: 'center', padding: 24, color: 'var(--ink-muted)' }}>No pending payments found.</td></tr>
+              ) : rows.map((r) => (
+                <tr key={r.invoiceNo}>
+                  <td style={{ fontWeight: 600 }}>{r.customerName}</td>
+                  <td>{r.customerMobile || '—'}</td>
+                  <td>{r.salesChannel}</td>
+                  <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{r.invoiceNo}</td>
+                  <td>{r.invoiceDate}</td>
+                  <td style={{ textAlign: 'right' }}>{formatInr(Number(r.grandTotal ?? 0))}</td>
+                  <td style={{ textAlign: 'right' }}>{formatInr(Number(r.paidTotal ?? 0))}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--warning)' }}>{formatInr(Number(r.balanceDue ?? 0))}</td>
+                  <td><Badge tone="warning">{r.paymentStatus}</Badge></td>
+                  <td style={{ textAlign: 'right' }}>{r.daysOutstanding}d</td>
+                  <td style={{ textAlign: 'right' }}>
+                    {r.customerMobile ? (
+                      <a
+                        href={whatsappUrl(r)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn btn-secondary btn-sm"
+                        style={{ textDecoration: 'none' }}
+                      >
+                        Send WhatsApp Reminder
+                      </a>
+                    ) : (
+                      <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>No mobile</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

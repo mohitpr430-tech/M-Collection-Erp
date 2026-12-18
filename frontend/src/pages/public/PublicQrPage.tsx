@@ -43,15 +43,24 @@ export function PublicQrPage() {
         </div>
 
         <div className="card" style={{ borderRadius: 20, padding: 22, marginBottom: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-            <div>
-              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', letterSpacing: '0.06em' }}>
-                {data.productCode}
-              </div>
-              <h1 style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{data.productName}</h1>
-              <div style={{ fontSize: 13.5, color: 'var(--ink-secondary)', marginTop: 2 }}>
-                Model: <strong>{data.modelName}</strong> · Origin: <strong>{data.origin}</strong>
-                {data.qualityGrade ? ` · Grade: ${data.qualityGrade}` : ''}
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              {data.imageUrl && (
+                <img
+                  src={data.imageUrl}
+                  alt={data.productName}
+                  style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 14, border: '1px solid var(--border)' }}
+                />
+              )}
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', letterSpacing: '0.06em' }}>
+                  {data.productCode}
+                </div>
+                <h1 style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{data.productName}</h1>
+                <div style={{ fontSize: 13.5, color: 'var(--ink-secondary)', marginTop: 2 }}>
+                  Model: <strong>{data.modelName}</strong> · Origin: <strong>{data.origin}</strong>
+                  {data.qualityGrade ? ` · Grade: ${data.qualityGrade}` : ''}
+                </div>
               </div>
             </div>
             <div style={{

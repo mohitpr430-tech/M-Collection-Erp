@@ -34,6 +34,7 @@ export interface CreateMasterProductPayload {
   origin: 'CHINA' | 'INDIA';
   qualityGrade?: string;
   packagingDefault: 'BOX' | 'WITHOUT_BOX';
+  hsnCode?: string;
   categoryId?: string;
   brandId?: string;
   description?: string;
@@ -73,6 +74,15 @@ export const gelaxApi = {
   warehouseRacksOverview: (warehouseId: string) =>
     get<any>(`/warehouses/${warehouseId}/racks-overview`),
 
+  transferRackStock: (payload: {
+    warehouseId: string;
+    fromLocationId: string;
+    toLocationId: string;
+    variantId: string;
+    quantity: number;
+    reason?: string;
+  }) => post<any>('/warehouses/transfer-stock', payload),
+
   posProductLookup: (code: string, warehouseId?: string) => {
     const qs = new URLSearchParams({ code });
     if (warehouseId) qs.set('warehouseId', warehouseId);
@@ -89,6 +99,15 @@ export const gelaxApi = {
     if (params?.to) qs.set('to', params.to);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return get<any>(`/finance/sales-report${suffix}`);
+  },
+
+  pendingPayments: (params?: { from?: string; to?: string; q?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.from) qs.set('from', params.from);
+    if (params?.to) qs.set('to', params.to);
+    if (params?.q) qs.set('q', params.q);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return get<any[]>(`/finance/pending-payments${suffix}`);
   },
 
   adminProfitabilitySummary: (params?: { preset?: string; from?: string; to?: string }) => {

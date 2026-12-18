@@ -70,4 +70,10 @@ public class GelaxCatalogController {
     public Map<String, Object> warehouseRacksOverview(@PathVariable UUID id) {
         return service.getWarehouseRacksOverview(id);
     }
+
+    @PostMapping("/api/v1/warehouses/transfer-stock")
+    @PreAuthorize("hasAuthority('" + Permissions.INVENTORY_MOVEMENT_CREATE + "')")
+    public Map<String, Object> transferRackStock(@RequestBody GelaxCatalogService.TransferStockRequest req) {
+        return service.transferRackStock(req);
+    }
 }

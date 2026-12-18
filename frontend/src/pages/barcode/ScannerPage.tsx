@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { PageHeader, Button, Input, Spinner, EmptyState, StatusBadge } from '../../components/ui';
+import { QrCode, Search } from 'lucide-react';
+import { PageHeader, Button, Input, Spinner, EmptyState, StatusBadge, Modal, Field, toast } from '../../components/ui';
+import { ProductThumbnail } from '../../components/ui/ProductThumbnail';
 import { barcodeExtApi } from '../../api/entities';
+import { gelaxApi } from '../../api/gelax';
 import { useAuth } from '../../auth/AuthContext';
 
 /**
@@ -19,6 +23,12 @@ type ScanResult = {
 
 export function ScannerPage() {
   const { hasPermission } = useAuth();
+  const [mode, setMode] = useState<'labels' | 'scan'>('labels');
+  const [searchQ, setSearchQ] = useState('');
+  const [qrProduct, setQrProduct] = useState<any | null>(null);
+  const [qrInfo, setQrInfo] = useState<any | null>(null);
+  const [qrCopies, setQrCopies] = useState(1);
+
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [manual, setManual] = useState('');
@@ -27,6 +37,12 @@ export function ScannerPage() {
   const [result, setResult] = useState<ScanResult | null>(null);
   const [lookupCode, setLookupCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const catalogQ = useQuery({
+    queryKey: ['scanner-products', searchQ],
+    queryFn: () => gelaxApi.catalogOverview({ origin: 'ALL', packaging: 'ALL', q: searchQ }),
+    enabled: mode === 'labels',
+  });
 
   const supportsDetector = typeof (window as unknown as { BarcodeDetector?: unknown }).BarcodeDetector !== 'undefined';
 
@@ -100,12 +116,165 @@ export function ScannerPage() {
   return (
     <>
       <PageHeader
-        breadcrumb="Barcode / Scanner"
-        title="Barcode Scanner"
-        subtitle="Scan a QR label or type a barcode — stock and shelf resolve live"
-        actions={result && <Button variant="secondary" onClick={() => { setResult(null); setLookupCode(null); }}>Scan again</Button>}
+        breadcrumb="Scanner & Labels"
+        title="Product QR & Barcode Labels"
+        subtitle="Generate mobile-ready QR labels (Google Lens / Camera) using each product's master code"
+        actions={
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button variant={mode === 'labels' ? 'primary' : 'secondary'} onClick={() => setMode('labels')}>
+              QR Label Creation
+            </Button>
+            <Button variant={mode === 'scan' ? 'primary' : 'secondary'} onClick={() => setMode('scan')}>
+              Quick Scan
+            </Button>
+          </div>
+        }
       />
 
+      {mode === 'labels' ? (
+        <>
+          <div className="card" style={{ padding: 14, marginBottom: 14 }}>
+            <div style={{ position: 'relative', maxWidth: 420 }}>
+              <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-muted)' }} />
+              <Input
+                style={{ paddingLeft: 34 }}
+                placeholder="Search products by name, model, or code..."
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {catalogQ.isLoading ? (
+            <Spinner label="Loading registered products" />
+          ) : (
+            <div className="card" style={{ overflowX: 'auto' }}>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Master Code</th>
+                    <th>Origin</th>
+                    <th>Available Sizes</th>
+                    <th>Warehouse &gt; Rack &gt; Shelf</th>
+                    <th style={{ textAlign: 'right' }}>Total Pairs</th>
+                    <th style={{ textAlign: 'right' }}>Label</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(catalogQ.data?.items ?? []).length === 0 ? (
+                    <tr><td colSpan={7} style={{ textAlign: 'center', padding: 28, color: 'var(--ink-muted)' }}>No products found.</td></tr>
+                  ) : (catalogQ.data?.items ?? []).map((p: any) => (
+                    <tr key={p.id}>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <ProductThumbnail mainImageId={p.mainImageId} alt={p.name} size={40} />
+                          <div>
+                            <div style={{ fontWeight: 600 }}>{p.name}</div>
+                            <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{p.modelName}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{p.code}</td>
+                      <td><StatusBadge status={p.origin} /></td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                          {(p.sizes ?? []).map((s: any) => (
+                            <span key={s.variantId} style={{ fontSize: 11.5, padding: '2px 7px', borderRadius: 6, background: '#F5F6F3', border: '1px solid var(--border)' }}>
+                              {s.sizeValue}: <strong>{s.availableQty}</strong>
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td style={{ fontSize: 12 }}>
+                        {(p.sizes ?? []).flatMap((s: any) =>
+                          (s.locations ?? []).map((l: any, idx: number) => (
+                            <div key={`${s.variantId}-${idx}`}>{l.warehouseName} &gt; {l.rackCode || '-'} &gt; {l.shelfCode || '-'} ({l.qty})</div>
+                          ))
+                        )}
+                      </td>
+                      <td style={{ textAlign: 'right', fontWeight: 700 }}>{p.totalAvailablePairs}</td>
+                      <td style={{ textAlign: 'right' }}>
+                        <Button
+                          small
+                          onClick={async () => {
+                            try {
+                              const info = await gelaxApi.generateProductQr(p.id);
+                              setQrProduct(p);
+                              setQrInfo(info);
+                              setQrCopies(1);
+                            } catch (e) {
+                              toast('error', e instanceof Error ? e.message : 'Failed to generate QR');
+                            }
+                          }}
+                        >
+                          <QrCode size={14} /> Generate QR / Barcode
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {qrProduct && qrInfo && (
+            <Modal open={!!qrInfo} title={`QR Label — ${qrInfo.productCode}`} onClose={() => { setQrInfo(null); setQrProduct(null); }} width={580}>
+              <div style={{ display: 'grid', gap: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 10, background: '#F5F6F3', borderRadius: 12 }}>
+                  <ProductThumbnail mainImageId={qrProduct.mainImageId} alt={qrProduct.name} size={52} />
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontWeight: 700 }}>{qrProduct.name} ({qrProduct.modelName})</div>
+                    <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
+                      Code: <strong>{qrInfo.productCode}</strong> · Origin: <strong>{qrInfo.origin}</strong> · Total Available: <strong>{qrProduct.totalAvailablePairs} pairs</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                  <Field label="Label copies">
+                    <Input type="number" min={1} max={24} value={qrCopies} onChange={(e) => setQrCopies(Math.max(1, Number(e.target.value || 1)))} style={{ width: 90 }} />
+                  </Field>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <a
+                      href={`/api/v1/catalog/products/${qrProduct.id}/qr-image?baseUrl=${encodeURIComponent(window.location.origin)}`}
+                      download={`${qrInfo.productCode}-qr.png`}
+                      className="btn btn-secondary"
+                      style={{ textDecoration: 'none' }}
+                    >
+                      Download QR
+                    </a>
+                    <Button type="button" onClick={() => window.print()}>Print / Save PDF</Button>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+                  {Array.from({ length: qrCopies }).map((_, i) => (
+                    <div key={i} style={{ border: '1px dashed var(--border-strong)', borderRadius: 12, padding: 12, textAlign: 'center', background: '#fff' }}>
+                      <img
+                        src={`/api/v1/catalog/products/${qrProduct.id}/qr-image?baseUrl=${encodeURIComponent(window.location.origin)}`}
+                        alt={`QR ${qrInfo.productCode}`}
+                        style={{ width: 140, height: 140, margin: '0 auto' }}
+                      />
+                      <div style={{ fontWeight: 700, fontSize: 13, marginTop: 6 }}>{qrInfo.productName}</div>
+                      <div style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 600 }}>{qrInfo.productCode}</div>
+                      <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{qrInfo.origin} · GELAX ERP</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ fontSize: 12, color: 'var(--ink-secondary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <span>Google Lens / Mobile URL: <code>{window.location.origin}{qrInfo.qrPath}</code></span>
+                  <Link to={qrInfo.qrPath} target="_blank" className="btn btn-ghost btn-sm" style={{ textDecoration: 'none' }}>
+                    Open Public Page
+                  </Link>
+                </div>
+              </div>
+            </Modal>
+          )}
+        </>
+      ) : (
+      <>
       <div className="card" style={{ padding: 14, marginBottom: 14 }}>
         {scanning ? (
           <video ref={videoRef} style={{ width: '100%', maxWidth: 480, borderRadius: 8, background: '#000' }} muted playsInline />
@@ -136,6 +305,8 @@ export function ScannerPage() {
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1500);
       }} />}
+      </>
+      )}
     </>
   );
 }

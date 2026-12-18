@@ -52,6 +52,9 @@ public class Product extends VersionedEntity {
     @Column(name = "packaging_default", length = 20)
     private String packagingDefault; // BOX | WITHOUT_BOX
 
+    @Column(name = "hsn_code", length = 20)
+    private String hsnCode;
+
     @Column(nullable = false, length = 20)
     private String status = "DRAFT"; // DRAFT | ACTIVE | ARCHIVED
 
@@ -88,6 +91,8 @@ public class Product extends VersionedEntity {
     public void setQualityGrade(String qualityGrade) { this.qualityGrade = qualityGrade; }
     public String getPackagingDefault() { return packagingDefault; }
     public void setPackagingDefault(String packagingDefault) { this.packagingDefault = packagingDefault; }
+    public String getHsnCode() { return hsnCode; }
+    public void setHsnCode(String hsnCode) { this.hsnCode = hsnCode; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public UUID getMainImageId() { return mainImageId; }

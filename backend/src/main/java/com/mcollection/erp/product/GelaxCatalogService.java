@@ -73,6 +73,7 @@ public class GelaxCatalogService {
             String origin,
             String qualityGrade,
             String packagingDefault,
+            String hsnCode,
             UUID categoryId,
             UUID brandId,
             String description,
@@ -108,6 +109,7 @@ public class GelaxCatalogService {
         p.setOrigin(origin);
         p.setQualityGrade(req.qualityGrade() != null ? req.qualityGrade().trim() : null);
         p.setPackagingDefault(packagingDefault);
+        p.setHsnCode(req.hsnCode() != null && !req.hsnCode().isBlank() ? req.hsnCode().trim() : null);
         p.setCategoryId(req.categoryId());
         p.setBrandId(req.brandId());
         p.setDescription(req.description());
@@ -335,6 +337,7 @@ public class GelaxCatalogService {
         out.put("qualityGrade", p.get("quality_grade"));
         out.put("packagingDefault", p.get("packaging_default"));
         out.put("hasImage", p.get("main_image_id") != null);
+        out.put("imageUrl", p.get("main_image_id") != null ? "/api/v1/public/media/" + p.get("main_image_id") + "/raw" : null);
         out.put("totalAvailablePairs", totalPairs);
         out.put("lastUpdated", lastUpdated != null ? lastUpdated.atZoneSameInstant(IST).toString() : null);
         out.put("sizes", new ArrayList<>(sizeMap.values()));
@@ -489,10 +492,10 @@ public class GelaxCatalogService {
                 """, warehouseId);
 
         List<Map<String, Object>> stockRows = jdbc.queryForList("""
-                SELECT sb.location_id, sb.on_hand_qty, sb.reserved_qty,
+                SELECT sb.location_id, sb.variant_id, sb.on_hand_qty, sb.reserved_qty,
                        p.id AS product_id, p.code AS product_code, p.name AS product_name,
                        COALESCE(p.model_name, p.name) AS model_name,
-                       COALESCE(p.origin, 'CHINA') AS origin,
+                       COALESCE(p.origin, 'CHINA') AS origin, p.main_image_id,
                        pv.size_value, COALESCE(pv.packaging, 'BOX') AS packaging, pv.sku
                 FROM stock_balances sb
                 JOIN product_variants pv ON pv.id = sb.variant_id
@@ -550,16 +553,19 @@ public class GelaxCatalogService {
                     BigDecimal qty = toBigDecimal(s.get("on_hand_qty"));
                     shelfPairs = shelfPairs.add(qty);
                     models.add((UUID) s.get("product_id"));
-                    shelfItems.add(Map.of(
-                            "productCode", s.get("product_code"),
-                            "productName", s.get("product_name"),
-                            "modelName", s.get("model_name"),
-                            "origin", s.get("origin"),
-                            "sizeValue", Objects.toString(s.get("size_value"), "STD"),
-                            "packaging", s.get("packaging"),
-                            "sku", s.get("sku"),
-                            "qty", qty
-                    ));
+                    Map<String, Object> itemMap = new LinkedHashMap<>();
+                    itemMap.put("variantId", s.get("variant_id"));
+                    itemMap.put("productId", s.get("product_id"));
+                    itemMap.put("productCode", s.get("product_code"));
+                    itemMap.put("productName", s.get("product_name"));
+                    itemMap.put("modelName", s.get("model_name"));
+                    itemMap.put("origin", s.get("origin"));
+                    itemMap.put("mainImageId", s.get("main_image_id"));
+                    itemMap.put("sizeValue", Objects.toString(s.get("size_value"), "STD"));
+                    itemMap.put("packaging", s.get("packaging"));
+                    itemMap.put("sku", s.get("sku"));
+                    itemMap.put("qty", qty);
+                    shelfItems.add(itemMap);
                 }
 
                 Map<String, Object> rack = rackMap.get(rackId);
@@ -591,6 +597,31 @@ public class GelaxCatalogService {
             racks.add(rack);
         }
         return Map.of("warehouseId", warehouseId, "racks", racks);
+    }
+
+    public record TransferStockRequest(
+            UUID warehouseId,
+            UUID fromLocationId,
+            UUID toLocationId,
+            UUID variantId,
+            BigDecimal quantity,
+            String reason
+    ) {}
+
+    @Transactional
+    public Map<String, Object> transferRackStock(TransferStockRequest req) {
+        var mv = stockPosting.postTransfer(
+                req.warehouseId(),
+                req.fromLocationId(),
+                req.toLocationId(),
+                req.variantId(),
+                StockPostingService.SELLABLE,
+                req.quantity(),
+                null,
+                req.reason() != null && !req.reason().isBlank() ? req.reason().trim() : "Warehouse rack/shelf transfer",
+                null
+        );
+        return Map.of("movementId", mv.getId(), "movementNo", mv.getMovementNo(), "quantity", req.quantity());
     }
 
     private UUID findAncestorRack(UUID parentId, Map<UUID, Map<String, Object>> locById, Map<UUID, Map<String, Object>> rackMap) {

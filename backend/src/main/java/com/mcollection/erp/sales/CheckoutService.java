@@ -172,18 +172,20 @@ public class CheckoutService {
         BigDecimal taxTotal = cgstTotal.add(sgstTotal).add(igstTotal);
         BigDecimal grandTotal = TaxMath.grandTotal(taxableTotal.add(taxTotal), cart.getInvoiceDiscountAmount());
 
-        // ---- payment validation: Σ applied == grand total; CASH collected, UPI/CARD PENDING ----
-        if (req.payments() == null || req.payments().isEmpty()) {
-            throw new ApiExceptions.ValidationException("At least one payment is required");
-        }
+        // ---- payment validation: supports full, partial, COD, or unpaid (0 <= applied <= grandTotal) ----
+        List<PosDtos.PaymentRequest> reqPayments = req.payments() != null ? req.payments() : List.of();
+        List<String> allowedMethods = List.of(
+                SalePayment.M_CASH, SalePayment.M_UPI, SalePayment.M_CARD,
+                "BANK_TRANSFER", "COD", "OTHER"
+        );
         BigDecimal appliedTotal = BigDecimal.ZERO;
-        BigDecimal cashApplied = BigDecimal.ZERO;
+        BigDecimal collectedTotal = BigDecimal.ZERO;
         BigDecimal cashTendered = BigDecimal.ZERO;
+        boolean hasCod = false;
         List<PlannedPayment> plannedPayments = new ArrayList<>();
-        for (PosDtos.PaymentRequest p : req.payments()) {
-            if (p.method() == null
-                    || !List.of(SalePayment.M_CASH, SalePayment.M_UPI, SalePayment.M_CARD).contains(p.method())) {
-                throw new ApiExceptions.ValidationException("Payment method must be CASH, UPI or CARD");
+        for (PosDtos.PaymentRequest p : reqPayments) {
+            if (p.method() == null || !allowedMethods.contains(p.method())) {
+                throw new ApiExceptions.ValidationException("Unsupported payment method: " + p.method());
             }
             if (p.amount() == null || p.amount().signum() <= 0) {
                 throw new ApiExceptions.ValidationException("Payment amounts must be positive");
@@ -193,7 +195,7 @@ public class CheckoutService {
             row.setAmount(p.amount());
             row.setCreatedBy(actor.userId());
             if (SalePayment.M_CASH.equals(p.method())) {
-                row.setStatus(SalePayment.ST_PAID); // cash is collected at the counter
+                row.setStatus(SalePayment.ST_PAID);
                 if (p.tenderedAmount() != null) {
                     if (p.tenderedAmount().compareTo(p.amount()) < 0) {
                         throw new ApiExceptions.ValidationException(
@@ -202,24 +204,24 @@ public class CheckoutService {
                     row.setTenderedAmount(p.tenderedAmount());
                     cashTendered = cashTendered.add(p.tenderedAmount());
                 }
-                cashApplied = cashApplied.add(p.amount());
-            } else {
-                if ((p.txnId() == null || p.txnId().isBlank())
-                        && (p.referenceNo() == null || p.referenceNo().isBlank())) {
-                    throw new ApiExceptions.ValidationException(
-                            p.method() + " payment requires a transaction/reference id — a screenshot is not proof");
-                }
-                row.setStatus(SalePayment.ST_PENDING); // verified later by POS_VERIFY_UPI holders
+                collectedTotal = collectedTotal.add(p.amount());
+            } else if ("COD".equals(p.method())) {
+                hasCod = true;
+                row.setStatus(SalePayment.ST_PENDING);
                 row.setReferenceNo(p.referenceNo());
                 row.setTxnId(p.txnId());
+            } else {
+                row.setStatus(SalePayment.ST_PAID);
+                row.setReferenceNo(p.referenceNo());
+                row.setTxnId(p.txnId());
+                collectedTotal = collectedTotal.add(p.amount());
             }
             appliedTotal = appliedTotal.add(p.amount());
             plannedPayments.add(new PlannedPayment(row));
         }
-        if (appliedTotal.compareTo(grandTotal) != 0) {
+        if (appliedTotal.compareTo(grandTotal) > 0) {
             throw new ApiExceptions.ValidationException(
-                    "Payments total " + appliedTotal + " must equal the payable amount " + grandTotal +
-                    " — unpaid/partial sales require an explicitly authorized credit workflow (not available)");
+                    "Payments total " + appliedTotal + " cannot exceed payable amount " + grandTotal);
         }
 
         // ---- stock validation BEFORE any write ----
@@ -238,6 +240,14 @@ public class CheckoutService {
         sale.setCustomerMobile(cart.getCustomerMobile());
         sale.setCustomerGstin(cart.getCustomerGstin());
         sale.setCustomerState(cart.getCustomerState());
+        sale.setCustomerAddress(cart.getCustomerAddress());
+        sale.setCustomerCity(cart.getCustomerCity());
+        sale.setCustomerVillage(cart.getCustomerVillage());
+        sale.setCustomerPincode(cart.getCustomerPincode());
+        String channel = (req.salesChannel() != null && !req.salesChannel().isBlank())
+                ? req.salesChannel().trim().toUpperCase()
+                : (cart.getSalesChannel() != null ? cart.getSalesChannel() : "PHYSICAL_SHOP");
+        sale.setSalesChannel(channel);
         sale.setInvoiceDiscount(cart.getInvoiceDiscountAmount());
         sale.setNotes(req.notes());
         sale.setSubtotal(subtotal);
@@ -247,11 +257,19 @@ public class CheckoutService {
         sale.setSgstTotal(sgstTotal);
         sale.setIgstTotal(igstTotal);
         sale.setGrandTotal(grandTotal);
-        sale.setPaidTotal(cashApplied);
-        sale.setBalanceDue(grandTotal.subtract(cashApplied).max(BigDecimal.ZERO));
-        sale.setChangeDue(TaxMath.changeDue(cashTendered, cashApplied));
-        sale.setPaymentStatus(sale.getBalanceDue().signum() == 0
-                ? Sale.PAY_PAID : Sale.PAY_PARTIALLY_PAID);
+        sale.setPaidTotal(collectedTotal);
+        BigDecimal computedBalanceDue = grandTotal.subtract(collectedTotal).max(BigDecimal.ZERO);
+        sale.setBalanceDue(computedBalanceDue);
+        sale.setChangeDue(TaxMath.changeDue(cashTendered, collectedTotal));
+        if (computedBalanceDue.signum() == 0) {
+            sale.setPaymentStatus(Sale.PAY_PAID);
+        } else if (hasCod) {
+            sale.setPaymentStatus(Sale.PAY_COD_DUE);
+        } else if (collectedTotal.signum() > 0) {
+            sale.setPaymentStatus(Sale.PAY_PARTIALLY_PAID);
+        } else {
+            sale.setPaymentStatus(Sale.PAY_UNPAID);
+        }
         sale = sales.save(sale);
 
         // ---- stock deduction (exactly once; ISSUE per pick location) ----

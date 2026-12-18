@@ -160,6 +160,7 @@ public class GelaxFinanceController {
         // Retail POS items with origin
         List<Map<String, Object>> posItems = jdbc.queryForList("""
                 SELECT s.id AS invoice_id, s.invoice_no, s.created_at AS sold_at, s.customer_name,
+                       COALESCE(s.sales_channel, 'PHYSICAL_SHOP') AS sales_channel,
                        s.grand_total, s.paid_total, s.balance_due, s.payment_status,
                        (s.cgst_total + s.sgst_total + s.igst_total) AS gst_total,
                        si.qty, si.line_total,
@@ -241,7 +242,7 @@ public class GelaxFinanceController {
 
                 Map<String, Object> inv = new LinkedHashMap<>();
                 inv.put("invoiceNo", r.get("invoice_no"));
-                inv.put("channel", "RETAIL_POS");
+                inv.put("channel", Objects.toString(r.get("sales_channel"), "PHYSICAL_SHOP"));
                 inv.put("date", dateStr);
                 inv.put("customerName", Objects.toString(r.get("customer_name"), "Walk-in"));
                 inv.put("pairs", BigDecimal.ZERO);
@@ -323,6 +324,36 @@ public class GelaxFinanceController {
         BigDecimal totalSales = retailSales.add(wholesaleSales);
         BigDecimal totalPairs = chinaPairs.add(indiaPairs);
 
+        Map<String, Map<String, Object>> channelMap = new LinkedHashMap<>();
+        Set<String> allCustomers = new HashSet<>();
+        for (Map<String, Object> inv : invoiceMap.values()) {
+            String ch = Objects.toString(inv.get("channel"), "PHYSICAL_SHOP");
+            String cust = Objects.toString(inv.get("customerName"), "Walk-in");
+            allCustomers.add(cust + "|" + ch);
+            Map<String, Object> chEntry = channelMap.computeIfAbsent(ch, k -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("channel", k);
+                m.put("customersSet", new HashSet<String>());
+                m.put("invoices", 0);
+                m.put("pairs", BigDecimal.ZERO);
+                m.put("amount", BigDecimal.ZERO);
+                return m;
+            });
+            @SuppressWarnings("unchecked")
+            Set<String> cSet = (Set<String>) chEntry.get("customersSet");
+            cSet.add(cust);
+            chEntry.put("invoices", ((Integer) chEntry.get("invoices")) + 1);
+            chEntry.put("pairs", ((BigDecimal) chEntry.get("pairs")).add((BigDecimal) inv.get("pairs")));
+            chEntry.put("amount", ((BigDecimal) chEntry.get("amount")).add((BigDecimal) inv.get("totalAmount")));
+        }
+        List<Map<String, Object>> byChannel = new ArrayList<>();
+        for (Map<String, Object> chEntry : channelMap.values()) {
+            @SuppressWarnings("unchecked")
+            Set<String> cSet = (Set<String>) chEntry.remove("customersSet");
+            chEntry.put("customers", cSet.size());
+            byChannel.add(chEntry);
+        }
+
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("from", start.toString());
         out.put("to", end.toString());
@@ -333,14 +364,12 @@ public class GelaxFinanceController {
         out.put("indiaPairs", indiaPairs);
         out.put("totalSales", totalSales);
         out.put("totalBills", invoiceMap.size());
+        out.put("totalCustomers", allCustomers.size());
         out.put("totalPairsSold", totalPairs);
         out.put("paidAmount", totalPaid);
         out.put("pendingAmount", totalPending);
         out.put("gstTotal", totalGst);
-        out.put("byChannel", List.of(
-                Map.of("channel", "RETAIL_POS", "amount", retailSales),
-                Map.of("channel", "WHOLESALE", "amount", wholesaleSales)
-        ));
+        out.put("byChannel", byChannel);
         out.put("byPaymentMode", paymentModes);
         out.put("dailyTrend", dailyTrend);
         out.put("invoices", new ArrayList<>(invoiceMap.values()));
@@ -381,7 +410,8 @@ public class GelaxFinanceController {
         List<Map<String, Object>> prodRows = jdbc.queryForList("""
                 SELECT p.id, p.code, p.name, COALESCE(p.model_name, p.name) AS model_name,
                        COALESCE(p.origin, 'CHINA') AS origin, p.quality_grade,
-                       COALESCE(p.packaging_default, 'BOX') AS packaging_default
+                       COALESCE(p.packaging_default, 'BOX') AS packaging_default,
+                       p.main_image_id, p.hsn_code
                 FROM products p
                 LEFT JOIN product_variants pv ON pv.product_id = p.id
                 LEFT JOIN product_qr_tokens t ON t.product_id = p.id AND t.is_active = TRUE
@@ -457,7 +487,72 @@ public class GelaxFinanceController {
         out.put("origin", prod.get("origin"));
         out.put("qualityGrade", prod.get("quality_grade"));
         out.put("packagingDefault", prod.get("packaging_default"));
+        out.put("mainImageId", prod.get("main_image_id"));
+        out.put("hsnCode", prod.get("hsn_code"));
         out.put("variants", new ArrayList<>(variantsMap.values()));
+        return out;
+    }
+
+    @GetMapping("/api/v1/finance/pending-payments")
+    @PreAuthorize("hasAuthority('" + Permissions.ACCOUNTING_VIEW + "') or hasAuthority('" + Permissions.POS_ACCESS + "')")
+    public List<Map<String, Object>> pendingPayments(
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) String q) {
+        LocalDate today = LocalDate.now(IST);
+        String query = q != null ? q.trim().toLowerCase(Locale.ROOT) : "";
+
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT invoice_no, customer_name, customer_mobile,
+                       COALESCE(sales_channel, 'PHYSICAL_SHOP') AS sales_channel,
+                       (created_at AT TIME ZONE 'Asia/Kolkata')::date AS invoice_date,
+                       grand_total, paid_total, balance_due, payment_status
+                FROM sales
+                WHERE status NOT IN ('CANCELLED', 'VOID') AND balance_due > 0
+                UNION ALL
+                SELECT w.invoice_no,
+                       COALESCE(c.business_name, w.customer_name) AS customer_name,
+                       c.mobile AS customer_mobile,
+                       'WHOLESALE' AS sales_channel,
+                       w.invoice_date,
+                       w.grand_total, w.paid_total,
+                       GREATEST(0, w.grand_total - w.paid_total - w.credit_note_total) AS balance_due,
+                       CASE WHEN w.paid_total > 0 THEN 'PARTIALLY_PAID' ELSE 'UNPAID' END AS payment_status
+                FROM wholesale_invoices w
+                LEFT JOIN customers c ON c.id = w.customer_id
+                WHERE w.status NOT IN ('CANCELLED', 'VOID')
+                  AND GREATEST(0, w.grand_total - w.paid_total - w.credit_note_total) > 0
+                ORDER BY invoice_date DESC
+                """);
+
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> r : rows) {
+            String dateStr = String.valueOf(r.get("invoice_date"));
+            if (from != null && !from.isBlank() && dateStr.compareTo(from) < 0) continue;
+            if (to != null && !to.isBlank() && dateStr.compareTo(to) > 0) continue;
+            String cust = Objects.toString(r.get("customer_name"), "Walk-in");
+            String mob = Objects.toString(r.get("customer_mobile"), "");
+            String invNo = Objects.toString(r.get("invoice_no"), "");
+            if (!query.isEmpty() && !cust.toLowerCase(Locale.ROOT).contains(query)
+                    && !mob.toLowerCase(Locale.ROOT).contains(query)
+                    && !invNo.toLowerCase(Locale.ROOT).contains(query)) {
+                continue;
+            }
+            LocalDate invDate = LocalDate.parse(dateStr);
+            long days = Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(invDate, today));
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("invoiceNo", invNo);
+            item.put("customerName", cust);
+            item.put("customerMobile", mob);
+            item.put("salesChannel", r.get("sales_channel"));
+            item.put("invoiceDate", dateStr);
+            item.put("grandTotal", bd(r.get("grand_total")));
+            item.put("paidTotal", bd(r.get("paid_total")));
+            item.put("balanceDue", bd(r.get("balance_due")));
+            item.put("paymentStatus", r.get("payment_status"));
+            item.put("daysOutstanding", days);
+            out.add(item);
+        }
         return out;
     }
 

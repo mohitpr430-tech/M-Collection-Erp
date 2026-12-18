@@ -54,6 +54,21 @@ public class PosCart extends VersionedEntity {
     @Column(name = "customer_state", length = 80)
     private String customerState;
 
+    @Column(name = "sales_channel", nullable = false, length = 40)
+    private String salesChannel = "PHYSICAL_SHOP";
+
+    @Column(name = "customer_address", length = 300)
+    private String customerAddress;
+
+    @Column(name = "customer_city", length = 100)
+    private String customerCity;
+
+    @Column(name = "customer_village", length = 100)
+    private String customerVillage;
+
+    @Column(name = "customer_pincode", length = 20)
+    private String customerPincode;
+
     @Column(name = "invoice_discount_percent", nullable = false, precision = 5, scale = 2)
     private BigDecimal invoiceDiscountPercent = BigDecimal.ZERO;
 
@@ -87,6 +102,16 @@ public class PosCart extends VersionedEntity {
     public void setCustomerGstin(String v) { this.customerGstin = v; }
     public String getCustomerState() { return customerState; }
     public void setCustomerState(String v) { this.customerState = v; }
+    public String getSalesChannel() { return salesChannel; }
+    public void setSalesChannel(String v) { this.salesChannel = v; }
+    public String getCustomerAddress() { return customerAddress; }
+    public void setCustomerAddress(String v) { this.customerAddress = v; }
+    public String getCustomerCity() { return customerCity; }
+    public void setCustomerCity(String v) { this.customerCity = v; }
+    public String getCustomerVillage() { return customerVillage; }
+    public void setCustomerVillage(String v) { this.customerVillage = v; }
+    public String getCustomerPincode() { return customerPincode; }
+    public void setCustomerPincode(String v) { this.customerPincode = v; }
     public BigDecimal getInvoiceDiscountPercent() { return invoiceDiscountPercent; }
     public void setInvoiceDiscountPercent(BigDecimal v) { this.invoiceDiscountPercent = v; }
     public BigDecimal getInvoiceDiscountAmount() { return invoiceDiscountAmount; }

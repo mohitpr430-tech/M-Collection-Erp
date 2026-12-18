@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader, Field, Input, Textarea, Select, Button, Spinner, ErrorState, toast } from '../../components/ui';
-import { categoriesApi, brandsApi, attributesApi, productsApi, warehousesApi, type AttributeValueInput } from '../../api/entities';
+import { categoriesApi, brandsApi, attributesApi, productsApi, warehousesApi, mediaApi, type AttributeValueInput } from '../../api/entities';
 import { gelaxApi, type SizeStockInput } from '../../api/gelax';
 import { useAuth } from '../../auth/AuthContext';
 
@@ -23,7 +23,9 @@ export function ProductFormPage() {
 
   const canSeeCost = hasPermission('PURCHASE_COST_VIEW');
   const [quickMode, setQuickMode] = useState(!isEdit);
-  const [form, setForm] = useState({ type: 'SHOES', code: '', articleNo: '', name: '', description: '', categoryId: '', brandId: '', origin: 'CHINA', qualityGrade: '', packagingDefault: 'BOX' as 'BOX' | 'WITHOUT_BOX' });
+  const [form, setForm] = useState({ type: 'SHOES', code: '', articleNo: '', name: '', description: '', categoryId: '', brandId: '', origin: 'CHINA', qualityGrade: '', packagingDefault: 'BOX' as 'BOX' | 'WITHOUT_BOX', hsnCode: '' });
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string>('');
   const [warehouseId, setWarehouseId] = useState('');
   const [locationId, setLocationId] = useState('');
   const [sizeRows, setSizeRows] = useState<{ sizeValue: string; qty: string; sellingPrice: string; purchaseCost: string; packaging: 'BOX' | 'WITHOUT_BOX' }[]>(
@@ -54,7 +56,7 @@ export function ProductFormPage() {
       setForm({
         type: p.type, code: p.code, articleNo: p.articleNo ?? '', name: p.name,
         description: p.description ?? '', categoryId: p.category?.id ?? '',
-        brandId: p.brand?.id ?? '', origin: p.origin ?? '', qualityGrade: '', packagingDefault: 'BOX',
+        brandId: p.brand?.id ?? '', origin: p.origin ?? '', qualityGrade: '', packagingDefault: 'BOX', hsnCode: '',
       });
       const vals: Record<string, AttributeValueInput> = {};
       for (const a of p.attributes) {
@@ -131,11 +133,19 @@ export function ProductFormPage() {
           origin: (form.origin === 'INDIA' ? 'INDIA' : 'CHINA'),
           qualityGrade: form.qualityGrade.trim() || undefined,
           packagingDefault: form.packagingDefault,
+          hsnCode: form.hsnCode.trim() || undefined,
           categoryId: form.categoryId || undefined,
           brandId: form.brandId || undefined,
           description: form.description.trim() || undefined,
           sizes,
         });
+        if (imageFile) {
+          try {
+            await mediaApi.upload(created.id, imageFile, true);
+          } catch {
+            toast('info', 'Product created, but image upload failed — retry on Details page');
+          }
+        }
         toast('success', `Created ${created.code} with ${sizes.length} sizes`);
         await queryClient.invalidateQueries({ queryKey: ['products'] });
         await queryClient.invalidateQueries({ queryKey: ['dashboard-operations'] });
@@ -171,6 +181,63 @@ export function ProductFormPage() {
       <form onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
         <section className="card">
           <h3 style={{ color: 'var(--navy)', marginBottom: 14 }}>Basic information</h3>
+          {!isEdit && (
+            <div style={{
+              display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap',
+              padding: 14, marginBottom: 16, borderRadius: 12,
+              background: '#F8F9F6', border: '1px dashed var(--border-strong)',
+            }}>
+              <div style={{
+                width: 84, height: 84, borderRadius: 12, overflow: 'hidden',
+                border: '1px solid var(--border)', background: '#fff',
+                display: 'grid', placeItems: 'center', flexShrink: 0,
+              }}>
+                {imagePreview ? (
+                  <img src={imagePreview} alt="Shoe preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                ) : (
+                  <span style={{ fontSize: 11, color: 'var(--ink-muted)', textAlign: 'center', padding: 6 }}>No Shoe Image</span>
+                )}
+              </div>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <div style={{ fontWeight: 700, fontSize: 13, color: '#202124', letterSpacing: '0.04em' }}>
+                  PRODUCT IMAGE / SHOE THUMBNAIL
+                </div>
+                <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: '4px 0 8px' }}>
+                  Upload once — used automatically across Catalogue, Warehouse, Scanner, QR Lookup &amp; POS (JPG/PNG/WebP, max 5 MB).
+                </p>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) {
+                        toast('error', 'Please upload a JPG, PNG, or WebP image.');
+                        return;
+                      }
+                      if (f.size > 5 * 1024 * 1024) {
+                        toast('error', 'Image size must be 5 MB or smaller.');
+                        return;
+                      }
+                      setImageFile(f);
+                      setImagePreview(URL.createObjectURL(f));
+                    }}
+                  />
+                  {imagePreview && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      small
+                      onClick={() => { setImageFile(null); setImagePreview(''); }}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0 16px' }}>
             <Field label="Product type" required>
               <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
@@ -230,6 +297,9 @@ export function ProductFormPage() {
                     <option value="BOX">With Box</option>
                     <option value="WITHOUT_BOX">Without Box</option>
                   </Select>
+                </Field>
+                <Field label="HSN Code" hint="Tax classification (separate from Product Code)">
+                  <Input value={form.hsnCode} onChange={(e) => setForm({ ...form, hsnCode: e.target.value })} placeholder="6404" />
                 </Field>
               </>
             )}

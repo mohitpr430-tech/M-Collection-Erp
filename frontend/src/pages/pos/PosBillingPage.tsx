@@ -5,8 +5,20 @@ import {
 } from '../../components/ui';
 import { useAuth } from '../../auth/AuthContext';
 import { posApi, cartApi, salesApi, type CartView, type ProductRow, type CheckoutResponse, type SaleView, type PaymentRequest } from '../../api/pos';
+import { gelaxApi } from '../../api/gelax';
+import { ProductThumbnail } from '../../components/ui/ProductThumbnail';
 import { procurementLookups } from '../../api/procurement';
 import { formatInr } from '../../lib/format';
+
+const SALES_CHANNELS = [
+  ['PHYSICAL_SHOP', 'Physical Shop / Retail'],
+  ['LNKICKS_WEBSITE', 'LNKICKS Website'],
+  ['10A_QUALITY_WEBSITE', '10A QUALITY Website'],
+  ['MEESHO', 'Meesho / Online Marketplace'],
+  ['WHOLESALE', 'Wholesale'],
+  ['RESELLER', 'Reseller'],
+  ['OTHER', 'Other'],
+] as const;
 
 /**
  * POS-001 main billing + POS-002 search + POS-003 barcode + POS-004 cart +
@@ -24,7 +36,9 @@ export default function PosBillingPage() {
   const [terminalId, setTerminalId] = useState('');
   const [shiftId, setShiftId] = useState('');
   const [cartId, setCartId] = useState('');
-  const [customer, setCustomer] = useState({ name: '', mobile: '', gstin: '', state: '' });
+  const [salesChannel, setSalesChannel] = useState('PHYSICAL_SHOP');
+  const [customer, setCustomer] = useState({ name: '', mobile: '', gstin: '', state: '', address: '', city: '', village: '', pincode: '' });
+  const [masterPicker, setMasterPicker] = useState<any | null>(null);
   const [invoiceDiscountAmount, setInvoiceDiscountAmount] = useState('0');
   const [paying, setPaying] = useState(false);
   const [invoice, setInvoice] = useState<SaleView | null>(null);
@@ -67,8 +81,11 @@ export default function PosBillingPage() {
     mutationFn: async (items: { variantId: string; qty: number; unitPrice?: number; discountPercent?: number }[]) => {
       const body = {
         warehouseId, terminalId: terminalId || undefined, shiftId: shiftId || undefined,
+        salesChannel,
         customerName: customer.name || undefined, customerMobile: customer.mobile || undefined,
         customerGstin: customer.gstin || undefined, customerState: customer.state || undefined,
+        customerAddress: customer.address || undefined, customerCity: customer.city || undefined,
+        customerVillage: customer.village || undefined, customerPincode: customer.pincode || undefined,
         invoiceDiscountAmount: Number(invoiceDiscountAmount) || 0,
         items,
       };
@@ -99,8 +116,13 @@ export default function PosBillingPage() {
         addVariant(hit.variantId, hit.sellingPrice);
         toast('info', `${hit.sku} — ${hit.productName}`);
       }
-    } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'Barcode not recognised');
+    } catch {
+      try {
+        const master = await gelaxApi.posProductLookup(code.trim(), warehouseId);
+        setMasterPicker(master);
+      } catch (e) {
+        toast('error', e instanceof Error ? e.message : 'Product / QR not recognised');
+      }
     }
     setBarcode('');
   };
@@ -117,7 +139,7 @@ export default function PosBillingPage() {
   const [idemKey, setIdemKey] = useState(() => crypto.randomUUID());
   const checkout = useMutation({
     mutationFn: (payments: PaymentRequest[]) =>
-      salesApi.checkout({ cartId: cartId, payments }, idemKey),
+      salesApi.checkout({ cartId: cartId, payments, salesChannel } as any, idemKey),
     onSuccess: (res: CheckoutResponse) => {
       toast('success', `Invoice ${res.invoiceNo} completed`);
       setCartId('');
@@ -170,11 +192,16 @@ export default function PosBillingPage() {
               <button key={p.variantId} onClick={() => addVariant(p.variantId, p.sellingPrice)}
                 disabled={p.availableQty < 1}
                 className="card" style={{ padding: 10, textAlign: 'left', cursor: p.availableQty < 1 ? 'not-allowed' : 'pointer', opacity: p.availableQty < 1 ? 0.55 : 1 }}>
-                <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>{p.productName}</div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-secondary)' }}>
-                  {p.sku} · {p.sizeValue ?? '—'} · {p.colorName ?? '—'}
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <ProductThumbnail mainImageId={p.mainImageId} alt={p.productName} size={40} />
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.productName}</div>
+                    <div style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-secondary)' }}>
+                      {p.sku} · {p.sizeValue ?? '—'} · {p.colorName ?? '—'}
+                    </div>
+                  </div>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
                   <b>{formatInr(p.sellingPrice)}</b>
                   <Badge tone={p.availableQty > 5 ? 'success' : p.availableQty > 0 ? 'warning' : 'danger'}>
                     {p.availableQty} in stock
@@ -185,8 +212,35 @@ export default function PosBillingPage() {
           </div>
         </section>
 
-        {/* right: cart */}
+        {/* right: channel + customer + cart */}
         <section style={{ display: 'grid', gap: 10, position: 'sticky', top: 12 }}>
+          <div className="card" style={{ padding: 12, display: 'grid', gap: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <Field label="Sales Channel">
+                <Select value={salesChannel} onChange={(e) => setSalesChannel(e.target.value)}>
+                  {SALES_CHANNELS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                </Select>
+              </Field>
+              <Field label="Customer / Buyer Name">
+                <Input value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} placeholder="Walk-in / Buyer" />
+              </Field>
+              <Field label="Mobile Number">
+                <Input value={customer.mobile} onChange={(e) => setCustomer({ ...customer, mobile: e.target.value })} placeholder="10-digit mobile" />
+              </Field>
+              <Field label="City / Village">
+                <Input value={customer.city} onChange={(e) => setCustomer({ ...customer, city: e.target.value })} placeholder="City or Locality" />
+              </Field>
+            </div>
+            <details>
+              <summary style={{ fontSize: 12, color: 'var(--ink-secondary)', cursor: 'pointer' }}>More address fields (Address, Village, State, PIN)</summary>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+                <Field label="Full Address"><Input value={customer.address} onChange={(e) => setCustomer({ ...customer, address: e.target.value })} /></Field>
+                <Field label="Village / Locality"><Input value={customer.village} onChange={(e) => setCustomer({ ...customer, village: e.target.value })} /></Field>
+                <Field label="State"><Input value={customer.state} onChange={(e) => setCustomer({ ...customer, state: e.target.value })} /></Field>
+                <Field label="PIN Code"><Input value={customer.pincode} onChange={(e) => setCustomer({ ...customer, pincode: e.target.value })} /></Field>
+              </div>
+            </details>
+          </div>
           <div className="card" style={{ padding: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <b>Current bill</b>
@@ -237,6 +291,45 @@ export default function PosBillingPage() {
         </section>
       </div>
 
+      {masterPicker && (
+        <Modal open={!!masterPicker} title={`Select Size — ${masterPicker.productName}`} onClose={() => setMasterPicker(null)} width={560}>
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <ProductThumbnail mainImageId={masterPicker.mainImageId} alt={masterPicker.productName} size={52} />
+              <div>
+                <div style={{ fontWeight: 700 }}>{masterPicker.productName} ({masterPicker.productCode})</div>
+                <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+                  Model: {masterPicker.modelName} · Origin: {masterPicker.origin}
+                  {masterPicker.hsnCode ? ` · HSN: ${masterPicker.hsnCode}` : ''}
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'grid', gap: 8 }}>
+              {(masterPicker.variants ?? []).map((v: any) => (
+                <div key={v.variantId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 10, border: '1px solid var(--border)', borderRadius: 10 }}>
+                  <div>
+                    <div style={{ fontWeight: 600 }}>Size {v.sizeValue} · {v.packaging === 'WITHOUT_BOX' ? 'Without Box' : 'With Box'}</div>
+                    <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                      {v.sku} · Available: <strong>{v.availableQty} pairs</strong>
+                      {(v.locations ?? []).length > 0 && ` · ${(v.locations ?? []).map((l: any) => `${l.rackCode || ''}>${l.shelfCode || ''}(${l.qty})`).join(', ')}`}
+                    </div>
+                  </div>
+                  <Button
+                    small
+                    disabled={Number(v.availableQty) < 1}
+                    onClick={() => {
+                      addVariant(v.variantId, Number(v.sellingPrice ?? 0));
+                      setMasterPicker(null);
+                    }}
+                  >
+                    Add ({formatInr(Number(v.sellingPrice ?? 0))})
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Modal>
+      )}
       {paying && cart.data && (
         <PaymentModal cart={cart.data} payable={grand}
           onClose={() => setPaying(false)}
@@ -257,28 +350,34 @@ export function PaymentModal({ cart, payable, onClose, onCollect }: {
 }) {
   const [entries, setEntries] = useState<PaymentRequest[]>([{ method: 'CASH', amount: payable, tenderedAmount: payable }]);
   const applied = entries.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const collectedNow = entries
+    .filter((e) => e.method !== 'COD')
+    .reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const remainingDue = Math.max(0, payable - collectedNow);
   const change = entries.filter((e) => e.method === 'CASH')
     .reduce((s, e) => s + Math.max(0, (Number(e.tenderedAmount) || 0) - (Number(e.amount) || 0)), 0);
-  const valid = applied === payable && entries.every((e) =>
-    e.method === 'CASH' ? (Number(e.amount) > 0) : (!!e.txnId || !!e.referenceNo) && Number(e.amount) > 0);
+  const valid = applied >= 0 && applied <= payable && entries.every((e) => Number(e.amount) >= 0);
 
   const setEntry = (idx: number, patch: Partial<PaymentRequest>) =>
     setEntries((p) => p.map((e, i) => (i === idx ? { ...e, ...patch } : e)));
 
   return (
-    <Modal open title={`Collect ${formatInr(payable)}`} onClose={onClose} width={560}>
+    <Modal open title={`Collect ${formatInr(payable)}`} onClose={onClose} width={580}>
       <div style={{ display: 'grid', gap: 10 }}>
         {entries.map((e, idx) => (
-          <div key={idx} className="card" style={{ padding: 10, display: 'grid', gridTemplateColumns: '110px 1fr 1fr auto', gap: 8, alignItems: 'end' }}>
+          <div key={idx} className="card" style={{ padding: 10, display: 'grid', gridTemplateColumns: '140px 1fr 1fr auto', gap: 8, alignItems: 'end' }}>
             <Field label="Method">
               <Select value={e.method} onChange={(ev) => setEntry(idx, { method: ev.target.value as PaymentRequest['method'] })}>
                 <option value="CASH">Cash</option>
                 <option value="UPI">UPI</option>
                 <option value="CARD">Card</option>
+                <option value="BANK_TRANSFER">Bank Transfer</option>
+                <option value="COD">COD (Due)</option>
+                <option value="OTHER">Other</option>
               </Select>
             </Field>
-            <Field label="Amount applied (₹)">
-              <Input type="number" min="0.01" step="0.01" value={e.amount}
+            <Field label="Amount (₹)">
+              <Input type="number" min="0" step="0.01" value={e.amount}
                 onChange={(ev) => setEntry(idx, { amount: Number(ev.target.value) })} />
             </Field>
             {e.method === 'CASH' ? (
@@ -287,8 +386,8 @@ export function PaymentModal({ cart, payable, onClose, onCollect }: {
                   onChange={(ev) => setEntry(idx, { tenderedAmount: Number(ev.target.value) })} />
               </Field>
             ) : (
-              <Field label={e.method === 'UPI' ? 'UPI txn / reference' : 'Terminal / auth reference'}>
-                <Input value={e.txnId ?? e.referenceNo ?? ''} placeholder="required — screenshots are not proof"
+              <Field label="Reference / Txn ID (optional)">
+                <Input value={e.txnId ?? e.referenceNo ?? ''} placeholder="Txn / Ref ID"
                   onChange={(ev) => setEntry(idx, e.method === 'UPI'
                     ? { txnId: ev.target.value } : { referenceNo: ev.target.value })} />
               </Field>
@@ -302,17 +401,18 @@ export function PaymentModal({ cart, payable, onClose, onCollect }: {
             + Split payment
           </Button>
         )}
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span>Applied: <b>{formatInr(applied)}</b> / {formatInr(payable)}</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+          <span>Received Now: <b>{formatInr(collectedNow)}</b></span>
+          <span>Remaining Due: <b style={{ color: remainingDue > 0 ? 'var(--warning)' : 'var(--success)' }}>{formatInr(remainingDue)}</b></span>
           {change > 0 && <span>Change due: <b>{formatInr(change)}</b></span>}
         </div>
-        {applied !== payable && <div role="alert" style={{ background: 'var(--danger-soft)', color: 'var(--danger)', padding: '8px 12px', borderRadius: 6 }}>
-          Payments must equal the payable amount exactly — unpaid or partial sales are not permitted at the counter.
+        {applied > payable && <div role="alert" style={{ background: 'var(--danger-soft)', color: 'var(--danger)', padding: '8px 12px', borderRadius: 6 }}>
+          Applied amount cannot exceed payable total ({formatInr(payable)}).
         </div>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button disabled={!valid} onClick={() => onCollect(entries.map((e) => ({ ...e, amount: Number(e.amount), tenderedAmount: e.tenderedAmount == null ? undefined : Number(e.tenderedAmount) })))}>
-            Complete sale
+          <Button disabled={!valid} onClick={() => onCollect(entries.filter((e) => Number(e.amount) > 0).map((e) => ({ ...e, amount: Number(e.amount), tenderedAmount: e.tenderedAmount == null ? undefined : Number(e.tenderedAmount) })))}>
+            Collect Payment / Complete Sale
           </Button>
         </div>
       </div>
