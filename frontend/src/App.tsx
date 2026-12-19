@@ -59,6 +59,8 @@ import ShiftsPage from './pages/pos/ShiftsPage';
 import ReportsPage from './pages/pos/ReportsPage';
 import PosSettingsPage from './pages/pos/PosSettingsPage';
 import CustomersPage from './pages/wholesale/CustomersPage';
+import WholesaleCataloguePage from './pages/wholesale/WholesaleCataloguePage';
+import WholesaleEnquiriesPage from './pages/wholesale/WholesaleEnquiriesPage';
 import PriceListsPage from './pages/wholesale/PriceListsPage';
 import QuotationsPage from './pages/wholesale/QuotationsPage';
 import OrdersPage from './pages/wholesale/OrdersPage';
@@ -242,6 +244,10 @@ export function App() {
         <RequireAuth><RequirePermission permission="WHOLESALE_ACCESS"><WholesaleDashboardPage /></RequirePermission></RequireAuth>} />
       <Route path="/wholesale/customers" element={
         <RequireAuth><RequirePermission permission="WHOLESALE_ACCESS"><CustomersPage /></RequirePermission></RequireAuth>} />
+      <Route path="/wholesale/catalogue" element={
+        <RequireAuth><RequirePermission permission="PURCHASE_COST_VIEW"><WholesaleCataloguePage /></RequirePermission></RequireAuth>} />
+      <Route path="/wholesale/enquiries" element={
+        <RequireAuth><RequirePermission permission="WHOLESALE_ACCESS"><WholesaleEnquiriesPage /></RequirePermission></RequireAuth>} />
       <Route path="/wholesale/price-lists" element={
         <RequireAuth><RequirePermission permission="PRICE_LIST_VIEW"><PriceListsPage /></RequirePermission></RequireAuth>} />
       <Route path="/wholesale/quotations" element={
@@ -262,6 +268,8 @@ export function App() {
         <RequireAuth><RequirePermission permission="INTEGRATION_ACCESS"><IntegrationsPage /></RequirePermission></RequireAuth>} />
       <Route path="/finance" element={
         <RequireAuth><RequirePermission permission="ACCOUNTING_VIEW"><FinancePage /></RequirePermission></RequireAuth>} />
+      <Route path="/finance/payroll" element={
+        <RequireAuth><RequirePermission permission="PURCHASE_COST_VIEW"><FinancePage defaultTab="employee salary / payroll" /></RequirePermission></RequireAuth>} />
       <Route path="/gst" element={
         <RequireAuth><RequirePermission permission="GST_VIEW"><GstPage /></RequirePermission></RequireAuth>} />
       <Route path="*" element={<Navigate to="/" replace />} />

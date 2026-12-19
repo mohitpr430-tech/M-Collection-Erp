@@ -493,6 +493,121 @@ public class GelaxFinanceController {
         return out;
     }
 
+    @GetMapping("/api/v1/pos/products/catalog")
+    @PreAuthorize("hasAuthority('" + Permissions.POS_ACCESS + "')")
+    public List<Map<String, Object>> posProductCatalog(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID warehouseId) {
+        String search = q != null ? q.trim().toLowerCase(Locale.ROOT) : "";
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT p.id AS product_id, p.code AS product_code, p.name AS product_name,
+                       COALESCE(p.model_name, p.name) AS model_name,
+                       COALESCE(p.origin, 'CHINA') AS origin,
+                       p.main_image_id, p.hsn_code,
+                       COALESCE(p.packaging_default, 'BOX') AS packaging_default,
+                       pv.id AS variant_id, pv.sku, pv.size_value,
+                       COALESCE(pv.packaging, 'BOX') AS packaging,
+                       COALESCE(pv.selling_price, 0) AS selling_price,
+                       w.name AS warehouse_name,
+                       COALESCE(parent_loc.code, wl.code) AS rack_code,
+                       wl.code AS shelf_code,
+                       COALESCE(sb.on_hand_qty - sb.reserved_qty, 0) AS available_qty
+                FROM products p
+                JOIN product_variants pv ON pv.product_id = p.id AND pv.status = 'ACTIVE'
+                LEFT JOIN stock_balances sb ON sb.variant_id = pv.id
+                     AND sb.stock_status = 'SELLABLE'
+                     AND (?::uuid IS NULL OR sb.warehouse_id = ?::uuid)
+                LEFT JOIN warehouse_locations wl ON wl.id = sb.location_id
+                LEFT JOIN warehouse_locations parent_loc ON parent_loc.id = wl.parent_id
+                LEFT JOIN warehouses w ON w.id = sb.warehouse_id
+                WHERE p.status = 'ACTIVE'
+                ORDER BY p.name, pv.size_value, pv.packaging
+                """, warehouseId, warehouseId);
+
+        Map<UUID, Map<String, Object>> productMap = new LinkedHashMap<>();
+        for (Map<String, Object> r : rows) {
+            String name = Objects.toString(r.get("product_name"), "");
+            String model = Objects.toString(r.get("model_name"), "");
+            String code = Objects.toString(r.get("product_code"), "");
+            String sku = Objects.toString(r.get("sku"), "");
+            if (!search.isEmpty()
+                    && !name.toLowerCase(Locale.ROOT).contains(search)
+                    && !model.toLowerCase(Locale.ROOT).contains(search)
+                    && !code.toLowerCase(Locale.ROOT).contains(search)
+                    && !sku.toLowerCase(Locale.ROOT).contains(search)) {
+                continue;
+            }
+            UUID pid = (UUID) r.get("product_id");
+            Map<String, Object> prod = productMap.computeIfAbsent(pid, k -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("productId", pid);
+                m.put("productCode", code);
+                m.put("productName", name);
+                m.put("modelName", model);
+                m.put("origin", r.get("origin"));
+                m.put("mainImageId", r.get("main_image_id"));
+                m.put("hsnCode", r.get("hsn_code"));
+                m.put("packagingDefault", r.get("packaging_default"));
+                m.put("totalAvailablePairs", BigDecimal.ZERO);
+                m.put("variantsMap", new LinkedHashMap<UUID, Map<String, Object>>());
+                return m;
+            });
+            UUID vid = (UUID) r.get("variant_id");
+            @SuppressWarnings("unchecked")
+            Map<UUID, Map<String, Object>> vMap = (Map<UUID, Map<String, Object>>) prod.get("variantsMap");
+            Map<String, Object> vEntry = vMap.computeIfAbsent(vid, k -> {
+                Map<String, Object> vm = new LinkedHashMap<>();
+                vm.put("variantId", vid);
+                vm.put("sku", sku);
+                vm.put("sizeValue", Objects.toString(r.get("size_value"), "STD"));
+                vm.put("packaging", r.get("packaging"));
+                vm.put("sellingPrice", bd(r.get("selling_price")));
+                vm.put("availableQty", BigDecimal.ZERO);
+                vm.put("locations", new ArrayList<Map<String, Object>>());
+                return vm;
+            });
+            BigDecimal avail = bd(r.get("available_qty"));
+            if (avail.compareTo(BigDecimal.ZERO) > 0) {
+                vEntry.put("availableQty", ((BigDecimal) vEntry.get("availableQty")).add(avail));
+                prod.put("totalAvailablePairs", ((BigDecimal) prod.get("totalAvailablePairs")).add(avail));
+                if (r.get("warehouse_name") != null) {
+                    @SuppressWarnings("unchecked")
+                    List<Map<String, Object>> locs = (List<Map<String, Object>>) vEntry.get("locations");
+                    locs.add(Map.of(
+                            "warehouseName", r.get("warehouse_name"),
+                            "rackCode", Objects.toString(r.get("rack_code"), ""),
+                            "shelfCode", Objects.toString(r.get("shelf_code"), ""),
+                            "qty", avail
+                    ));
+                }
+            }
+        }
+
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> prod : productMap.values()) {
+            @SuppressWarnings("unchecked")
+            Map<UUID, Map<String, Object>> vMap = (Map<UUID, Map<String, Object>>) prod.remove("variantsMap");
+            prod.put("variants", new ArrayList<>(vMap.values()));
+            out.add(prod);
+        }
+        return out;
+    }
+
+    @GetMapping("/api/v1/pos/customers/search")
+    @PreAuthorize("hasAuthority('" + Permissions.POS_ACCESS + "')")
+    public List<Map<String, Object>> posCustomerSearch(@RequestParam(required = false) String q) {
+        String like = (q == null || q.isBlank()) ? "%" : "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
+        return jdbc.queryForList("""
+                SELECT id, business_name AS name, mobile, billing_address AS address,
+                       city, state, pincode, gstin
+                FROM customers
+                WHERE status = 'ACTIVE'
+                  AND (lower(business_name) LIKE ? OR lower(mobile) LIKE ?)
+                ORDER BY business_name
+                LIMIT 15
+                """, like, like);
+    }
+
     @GetMapping("/api/v1/finance/pending-payments")
     @PreAuthorize("hasAuthority('" + Permissions.ACCOUNTING_VIEW + "') or hasAuthority('" + Permissions.POS_ACCESS + "')")
     public List<Map<String, Object>> pendingPayments(
@@ -613,14 +728,32 @@ public class GelaxFinanceController {
                 ? grossProfit.multiply(BigDecimal.valueOf(100)).divide(netRevenue, 2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
 
-        BigDecimal operatingExpenses = queryDecimal("""
+        BigDecimal salaryExpenses = queryDecimal("""
                 SELECT COALESCE(SUM(amount), 0)
                 FROM expense_records
                 WHERE status IN ('APPROVED', 'POSTED', 'PAID')
+                  AND category = 'SALARY'
                   AND expense_date >= ? AND expense_date <= ?
                 """, start, end);
 
+        BigDecimal otherExpenses = queryDecimal("""
+                SELECT COALESCE(SUM(amount), 0)
+                FROM expense_records
+                WHERE status IN ('APPROVED', 'POSTED', 'PAID')
+                  AND COALESCE(category, '') <> 'SALARY'
+                  AND expense_date >= ? AND expense_date <= ?
+                """, start, end);
+
+        BigDecimal operatingExpenses = salaryExpenses.add(otherExpenses);
         BigDecimal netProfit = grossProfit.subtract(operatingExpenses);
+
+        LocalDate todayIst = LocalDate.now(IST);
+        BigDecimal pendingSalaries = queryDecimal("""
+                SELECT COALESCE(SUM(remaining_amount), 0)
+                FROM employee_salaries
+                WHERE salary_year = ? AND salary_month = ?
+                """, todayIst.getYear(), todayIst.getMonthValue());
+        Long activeEmployees = queryLong("SELECT COUNT(*) FROM employees WHERE status = 'ACTIVE'");
 
         BigDecimal inventoryValuation = queryDecimal("""
                 SELECT COALESCE(SUM(sb.on_hand_qty * COALESCE(vcb.avg_cost, 0)), 0)
@@ -637,7 +770,11 @@ public class GelaxFinanceController {
         out.put("cogs", totalCogs);
         out.put("grossProfit", grossProfit);
         out.put("grossMarginPct", grossMarginPct);
+        out.put("salaryExpenses", salaryExpenses);
+        out.put("otherExpenses", otherExpenses);
         out.put("operatingExpenses", operatingExpenses);
+        out.put("pendingSalaries", pendingSalaries);
+        out.put("activeEmployees", activeEmployees);
         out.put("netProfit", netProfit);
         out.put("inventoryValuation", inventoryValuation);
         out.put("chinaRevenue", chinaRevenue);

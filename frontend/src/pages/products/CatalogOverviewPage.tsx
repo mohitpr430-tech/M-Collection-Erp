@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Package, QrCode, Search, ArrowLeft } from 'lucide-react';
 import { gelaxApi } from '../../api/gelax';
-import { PageHeader, Spinner, ErrorState, StatusBadge } from '../../components/ui';
+import { PageHeader, Spinner, ErrorState, StatusBadge, Select } from '../../components/ui';
 import { ProductThumbnail } from '../../components/ui/ProductThumbnail';
 
 export function CatalogOverviewPage() {
@@ -102,16 +102,16 @@ export function CatalogOverviewPage() {
               onChange={(e) => setQ(e.target.value)}
             />
           </div>
-          <select className="input" style={{ width: 160 }} value={origin} onChange={(e) => setOrigin(e.target.value as any)}>
+          <Select style={{ width: 160 }} value={origin} onChange={(e) => setOrigin(e.target.value as any)}>
             <option value="ALL">All Origins</option>
             <option value="CHINA">China</option>
             <option value="INDIA">India</option>
-          </select>
-          <select className="input" style={{ width: 180 }} value={packaging} onChange={(e) => setPackaging(e.target.value as any)}>
+          </Select>
+          <Select style={{ width: 180 }} value={packaging} onChange={(e) => setPackaging(e.target.value as any)}>
             <option value="ALL">All Packaging</option>
             <option value="BOX">With Box</option>
             <option value="WITHOUT_BOX">Without Box</option>
-          </select>
+          </Select>
         </div>
       </div>
 

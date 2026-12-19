@@ -1,4 +1,4 @@
-import { get, post } from './client';
+import { get, getToken, post, put } from './client';
 
 export interface DashboardOperations {
   businessDate: string;
@@ -89,6 +89,21 @@ export const gelaxApi = {
     return get<any>(`/pos/products/lookup?${qs.toString()}`);
   },
 
+  posProductCatalog: (q?: string, warehouseId?: string) => {
+    const qs = new URLSearchParams();
+    if (q) qs.set('q', q);
+    if (warehouseId) qs.set('warehouseId', warehouseId);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return get<any[]>(`/pos/products/catalog${suffix}`);
+  },
+
+  posCustomerSearch: (q?: string) => {
+    const qs = new URLSearchParams();
+    if (q) qs.set('q', q);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return get<any[]>(`/pos/customers/search${suffix}`);
+  },
+
   togglePosGst: (enabled: boolean) =>
     post<{ gstEnabled: boolean }>('/pos/settings/gst-toggle', { enabled }),
 
@@ -127,4 +142,140 @@ export const gelaxApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return get<any[]>(`/admin/profitability/products${suffix}`);
   },
+
+  payrollEmployees: () => get<any[]>('/finance/payroll/employees'),
+
+  createEmployee: (payload: any) => post<any>('/finance/payroll/employees', payload),
+
+  updateEmployee: (id: string, payload: any) => put<any>(`/finance/payroll/employees/${id}`, payload),
+
+  monthlyPayroll: (year: number, month: number) =>
+    get<any>(`/finance/payroll/monthly?year=${year}&month=${month}`),
+
+  paySalary: (payload: any) => post<any>('/finance/payroll/pay', payload),
+
+  payrollAttendance: (date?: string) =>
+    get<any[]>(`/finance/payroll/attendance${date ? `?date=${encodeURIComponent(date)}` : ''}`),
+
+  markAttendance: (payload: { employeeId: string; attendanceDate: string; status: string; workSummary?: string }) =>
+    post<any>('/finance/payroll/attendance', payload),
+
+  salaryHistory: (params?: { employeeId?: string; year?: number; month?: number; status?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.employeeId) qs.set('employeeId', params.employeeId);
+    if (params?.year) qs.set('year', String(params.year));
+    if (params?.month) qs.set('month', String(params.month));
+    if (params?.status) qs.set('status', params.status);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return get<any[]>(`/finance/payroll/history${suffix}`);
+  },
+
+  // --- Wholesale Customer 360° Profile ---
+  wholesaleCustomerProfile: (customerId: string) =>
+    get<any>(`/wholesale/customers/${customerId}/profile`),
+
+  // --- Wholesale Product Catalogue (Admin-only, non-financial) ---
+  catalogueItems: (params?: {
+    origin?: string;
+    categoryId?: string;
+    brandId?: string;
+    inStockOnly?: boolean;
+    sizeValue?: string;
+    q?: string;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.origin) qs.set('origin', params.origin);
+    if (params?.categoryId) qs.set('categoryId', params.categoryId);
+    if (params?.brandId) qs.set('brandId', params.brandId);
+    if (params?.inStockOnly !== undefined) qs.set('inStockOnly', String(params.inStockOnly));
+    if (params?.sizeValue) qs.set('sizeValue', params.sizeValue);
+    if (params?.q) qs.set('q', params.q);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return get<any[]>(`/wholesale/catalogue/items${suffix}`);
+  },
+
+  downloadCataloguePdf: async (payload: {
+    origin?: string;
+    categoryId?: string;
+    brandId?: string;
+    inStockOnly?: boolean;
+    sizeValue?: string;
+    q?: string;
+    productIds?: string[];
+  }): Promise<Blob> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const token = getToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const res = await fetch('/api/v1/wholesale/catalogue/pdf', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const txt = await res.text().catch(() => 'Failed to generate PDF');
+      throw new Error(txt || `HTTP ${res.status}`);
+    }
+    return res.blob();
+  },
+
+  shareCatalogueWhatsApp: (payload: { phone: string; customerName?: string; note?: string }) =>
+    post<{ ok: boolean; clickToChatUrl?: string; messageId?: string; status?: string }>(
+      '/wholesale/catalogue/share-whatsapp',
+      payload
+    ),
+
+  // --- Wholesale Product Enquiries ---
+  wholesaleEnquiries: (status?: string) =>
+    get<any[]>(`/wholesale/enquiries${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+
+  createWholesaleEnquiry: (payload: {
+    customerId?: string;
+    customerName: string;
+    customerMobile?: string;
+    productCode: string;
+    requestedSize: string;
+    requestedQty: number;
+    notes?: string;
+  }) => post<any>('/wholesale/enquiries', payload),
+
+  approveWholesaleEnquiry: (id: string) => post<any>(`/wholesale/enquiries/${id}/approve`, {}),
+
+  rejectWholesaleEnquiry: (id: string) => post<any>(`/wholesale/enquiries/${id}/reject`, {}),
+
+  createOrderFromEnquiry: (id: string) => post<any>(`/wholesale/enquiries/${id}/create-order`, {}),
+
+  // --- WhatsApp Integration ---
+  whatsappStatus: () => get<any>('/integrations/whatsapp/status'),
+
+  whatsappConnect: (payload: {
+    businessName: string;
+    phoneNumber?: string;
+    phoneNumberId?: string;
+    wabaId?: string;
+    accessToken?: string;
+    mode?: string;
+  }) => post<any>('/integrations/whatsapp/connect', payload),
+
+  whatsappDisconnect: () => post<any>('/integrations/whatsapp/disconnect', {}),
+
+  whatsappReconnect: () => post<any>('/integrations/whatsapp/reconnect', {}),
+
+  whatsappTemplates: () => get<any[]>('/integrations/whatsapp/templates'),
+
+  whatsappUpdateTemplate: (id: string, payload: { messageBody: string; isActive: boolean; businessName?: string }) =>
+    put<any>(`/integrations/whatsapp/templates/${id}`, payload),
+
+  whatsappMessages: (status?: string) =>
+    get<any[]>(`/integrations/whatsapp/messages${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+
+  whatsappRetryMessage: (id: string) => post<any>(`/integrations/whatsapp/messages/${id}/retry`, {}),
+
+  whatsappSendManual: (payload: {
+    eventType: string;
+    salesChannel?: string;
+    recipientPhone: string;
+    recipientName?: string;
+    vars?: Record<string, string>;
+    dedupKey?: string;
+  }) => post<any>('/integrations/whatsapp/send-manual', payload),
 };

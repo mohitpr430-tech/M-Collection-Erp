@@ -2,7 +2,7 @@
  * M COLLECTION ERP design system — reusable primitives (§19).
  * Restrained enterprise look: navy/blue palette, subtle borders, no gradients.
  */
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
@@ -66,8 +66,10 @@ export function Textarea({ invalid, ...rest }: TextareaHTMLAttributes<HTMLTextAr
   return <textarea className={`textarea ${invalid ? 'invalid' : ''}`} {...rest} />;
 }
 
-export function Select({ invalid, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }) {
-  return <select className={`select ${invalid ? 'invalid' : ''}`} {...rest}>{children}</select>;
+import { EnterpriseSelect, type EnterpriseSelectProps } from './EnterpriseSelect';
+
+export function Select(props: EnterpriseSelectProps) {
+  return <EnterpriseSelect {...props} />;
 }
 
 /* ------------------------------------------------------------------- Badge */

@@ -183,6 +183,7 @@ public class PosCartService {
         if (req.customerCity() != null) cart.setCustomerCity(req.customerCity());
         if (req.customerVillage() != null) cart.setCustomerVillage(req.customerVillage());
         if (req.customerPincode() != null) cart.setCustomerPincode(req.customerPincode());
+        if (req.dueDate() != null && !req.dueDate().isBlank()) cart.setDueDate(java.time.LocalDate.parse(req.dueDate()));
         if (req.invoiceDiscountPercent() != null) {
             if (req.invoiceDiscountPercent().signum() < 0
                     || req.invoiceDiscountPercent().compareTo(new BigDecimal("100")) > 0) {

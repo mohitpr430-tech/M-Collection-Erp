@@ -69,6 +69,9 @@ public class PosCart extends VersionedEntity {
     @Column(name = "customer_pincode", length = 20)
     private String customerPincode;
 
+    @Column(name = "due_date")
+    private java.time.LocalDate dueDate;
+
     @Column(name = "invoice_discount_percent", nullable = false, precision = 5, scale = 2)
     private BigDecimal invoiceDiscountPercent = BigDecimal.ZERO;
 
@@ -112,6 +115,8 @@ public class PosCart extends VersionedEntity {
     public void setCustomerVillage(String v) { this.customerVillage = v; }
     public String getCustomerPincode() { return customerPincode; }
     public void setCustomerPincode(String v) { this.customerPincode = v; }
+    public java.time.LocalDate getDueDate() { return dueDate; }
+    public void setDueDate(java.time.LocalDate v) { this.dueDate = v; }
     public BigDecimal getInvoiceDiscountPercent() { return invoiceDiscountPercent; }
     public void setInvoiceDiscountPercent(BigDecimal v) { this.invoiceDiscountPercent = v; }
     public BigDecimal getInvoiceDiscountAmount() { return invoiceDiscountAmount; }

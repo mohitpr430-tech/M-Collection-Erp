@@ -6,7 +6,7 @@ import {
   Warehouse, Boxes, ScanBarcode, Menu, PanelLeftClose, PanelLeftOpen, Plus,
   Truck, ClipboardList, ShoppingCart, PackageCheck, ReceiptText, Calculator, Undo2,
   ScanBarcode as ScanIcon, ReceiptIndianRupee, HandCoins, BadgeIndianRupee, Settings2,
-  FileQuestion, PackageSearch, Landmark, Sun, Moon,
+  FileQuestion, PackageSearch, Landmark, Sun, Moon, ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { authApi } from '../../api/auth';
@@ -35,6 +35,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [financeOpen, setFinanceOpen] = useState(true);
   const [istNow, setIstNow] = useState(() => new Date());
   const searchRef = useRef<HTMLInputElement | null>(null);
 
@@ -91,6 +92,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
     { group: 'Retail POS', to: '/pos/settings', label: 'POS Settings', icon: <Settings2 size={17} />, permission: 'POS_ACCESS' },
     { group: 'Wholesale', to: '/wholesale', label: 'Wholesale', icon: <Building2 size={17} />, permission: 'WHOLESALE_ACCESS' },
     { group: 'Wholesale', to: '/wholesale/customers', label: 'Customers', icon: <Building2 size={17} />, permission: 'WHOLESALE_ACCESS' },
+    { group: 'Wholesale', to: '/wholesale/catalogue', label: 'Product Catalogue', icon: <Boxes size={17} />, permission: 'PURCHASE_COST_VIEW' },
+    { group: 'Wholesale', to: '/wholesale/enquiries', label: 'Product Enquiries', icon: <ClipboardList size={17} />, permission: 'WHOLESALE_ACCESS' },
     { group: 'Wholesale', to: '/wholesale/price-lists', label: 'Price Lists', icon: <Tags size={17} />, permission: 'PRICE_LIST_VIEW' },
     { group: 'Wholesale', to: '/wholesale/quotations', label: 'Quotations', icon: <FileQuestion size={17} />, permission: 'WHOLESALE_ACCESS' },
     { group: 'Wholesale', to: '/wholesale/orders', label: 'Sales Orders', icon: <PackageSearch size={17} />, permission: 'WHOLESALE_ACCESS' },
@@ -99,6 +102,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     { group: 'Wholesale', to: '/wholesale/outstanding', label: 'Receivables', icon: <ReceiptIndianRupee size={17} />, permission: 'WHOLESALE_ACCESS' },
     { group: 'Wholesale', to: '/wholesale/returns', label: 'Returns & Credit Notes', icon: <Undo2 size={17} />, permission: 'WHOLESALE_ACCESS' },
     { group: 'Finance & Tax', to: '/finance', label: 'Finance', icon: <Calculator size={17} />, permission: 'ACCOUNTING_VIEW' },
+    { group: 'Finance & Tax', to: '/finance/payroll', label: 'Employee Salary & Portal', icon: <HandCoins size={17} />, permission: 'PURCHASE_COST_VIEW' },
     { group: 'Finance & Tax', to: '/gst', label: 'GST', icon: <BadgeIndianRupee size={17} />, permission: 'GST_VIEW' },
     { group: 'General', to: '/integrations', label: 'Integrations', icon: <Landmark size={17} />, permission: 'INTEGRATION_ACCESS' },
     { group: 'General', to: '/users', label: 'Users', icon: <Users size={17} />, permission: 'USER_VIEW' },
@@ -211,21 +215,39 @@ export function AppLayout({ children }: { children: ReactNode }) {
           style={{ flex: 1, minHeight: 0, padding: '12px 10px', overflowY: 'auto', overscrollBehavior: 'contain' }}
           aria-label="Primary"
         >
-          {groups.map((g) => (
+          {groups.map((g) => {
+            const isFinGroup = g === 'Finance & Tax';
+            return (
             <div key={g} style={{ marginBottom: 14 }}>
               {!collapsed && (
+                isFinGroup ? (
+                  <button
+                    type="button"
+                    onClick={() => setFinanceOpen((o) => !o)}
+                    style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%',
+                      background: 'none', border: 'none', cursor: 'pointer',
+                      fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.09em',
+                      color: '#A8AEA7', padding: '4px 10px 6px',
+                    }}
+                  >
+                    <span>{g}</span>
+                    <ChevronDown size={13} style={{ transform: financeOpen ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform 150ms ease' }} />
+                  </button>
+                ) : (
                 <div style={{
                   fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.09em',
                   color: '#777D78', padding: '4px 10px 6px',
                 }}>
                   {g}
                 </div>
+                )
               )}
-              {visibleNav.filter((n) => n.group === g).map((n) => (
+              {(!isFinGroup || financeOpen || collapsed) && visibleNav.filter((n) => n.group === g).map((n) => (
                 <NavLink
                   key={n.to}
                   to={n.to}
-                  end={n.to === '/'}
+                  end={n.to === '/' || n.to === '/finance'}
                   title={collapsed ? n.label : undefined}
                   style={({ isActive }) => ({
                     display: 'flex',
@@ -253,7 +275,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 </NavLink>
               ))}
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         {/* Anchored Bottom Profile & Sign Out */}

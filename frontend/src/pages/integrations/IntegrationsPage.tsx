@@ -2,22 +2,23 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   PageHeader, TableWrap, Pagination, EmptyState, ErrorState, Spinner, Badge,
-  Button, Field, Input, Select, Modal, toast,
+  Button, Field, Input, Select, Textarea, Modal, toast,
 } from '../../components/ui';
 import { integrationsApi } from '../../api/integrations';
+import { gelaxApi } from '../../api/gelax';
 import { formatInr } from '../../lib/format';
 
 /** INT-001 dashboard + INT-002..021 channels/orders/jobs/errors (tabbed). */
 export default function IntegrationsPage() {
-  const [tab, setTab] = useState<'dashboard' | 'channels' | 'orders' | 'jobs' | 'errors'>('dashboard');
-  const tabs = ['dashboard', 'channels', 'orders', 'jobs', 'errors'] as const;
+  const [tab, setTab] = useState<'dashboard' | 'channels' | 'orders' | 'jobs' | 'errors' | 'whatsapp'>('dashboard');
+  const tabs = ['dashboard', 'channels', 'orders', 'jobs', 'errors', 'whatsapp'] as const;
   return (
     <div className="page">
       <PageHeader title="Integrations" subtitle="Omnichannel control — the ERP stays the source of truth for products, stock and prices" />
       <div className="card" style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
         {tabs.map((t) => (
           <Button key={t} small variant={tab === t ? 'primary' : 'ghost'} onClick={() => setTab(t)}>
-            {t[0].toUpperCase() + t.slice(1)}
+            {t === 'whatsapp' ? 'WhatsApp' : t[0].toUpperCase() + t.slice(1)}
           </Button>
         ))}
       </div>
@@ -26,6 +27,7 @@ export default function IntegrationsPage() {
       {tab === 'orders' && <Orders />}
       {tab === 'jobs' && <Jobs />}
       {tab === 'errors' && <Errors />}
+      {tab === 'whatsapp' && <WhatsAppTab />}
     </div>
   );
 }
@@ -287,5 +289,241 @@ function Errors() {
         </TableWrap>
       )}
     </>
+  );
+}
+
+function WhatsAppTab() {
+  const qc = useQueryClient();
+  const statusQ = useQuery({ queryKey: ['wa-status'], queryFn: gelaxApi.whatsappStatus });
+  const templatesQ = useQuery({ queryKey: ['wa-templates'], queryFn: gelaxApi.whatsappTemplates });
+  const [msgFilter, setMsgFilter] = useState('');
+  const messagesQ = useQuery({
+    queryKey: ['wa-messages', msgFilter],
+    queryFn: () => gelaxApi.whatsappMessages(msgFilter || undefined),
+  });
+
+  const [businessName, setBusinessName] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [phoneNumberId, setPhoneNumberId] = useState('');
+  const [wabaId, setWabaId] = useState('');
+  const [accessToken, setAccessToken] = useState('');
+  const [mode, setMode] = useState('META_CLOUD_API');
+  const [editingTpl, setEditingTpl] = useState<any | null>(null);
+  const [tplBody, setTplBody] = useState('');
+  const [tplActive, setTplActive] = useState(true);
+
+  const connectMut = useMutation({
+    mutationFn: () => gelaxApi.whatsappConnect({
+      businessName: businessName || statusQ.data?.business_name || 'GELAX ERP',
+      phoneNumber: phoneNumber || statusQ.data?.phone_number || undefined,
+      phoneNumberId: phoneNumberId || statusQ.data?.phone_number_id || undefined,
+      wabaId: wabaId || statusQ.data?.waba_id || undefined,
+      accessToken: accessToken || undefined,
+      mode,
+    }),
+    onSuccess: () => {
+      toast('success', 'WhatsApp configuration saved');
+      setAccessToken('');
+      void qc.invalidateQueries({ queryKey: ['wa-status'] });
+    },
+    onError: (e: any) => toast('error', e?.message ?? 'Failed to connect'),
+  });
+
+  const disconnectMut = useMutation({
+    mutationFn: gelaxApi.whatsappDisconnect,
+    onSuccess: () => { toast('success', 'WhatsApp disconnected'); void qc.invalidateQueries({ queryKey: ['wa-status'] }); },
+  });
+
+  const reconnectMut = useMutation({
+    mutationFn: gelaxApi.whatsappReconnect,
+    onSuccess: () => { toast('success', 'WhatsApp reconnected'); void qc.invalidateQueries({ queryKey: ['wa-status'] }); },
+  });
+
+  const updateTplMut = useMutation({
+    mutationFn: () => gelaxApi.whatsappUpdateTemplate(editingTpl.id, { messageBody: tplBody, isActive: tplActive, businessName: editingTpl.business_name || 'GELAX ERP' }),
+    onSuccess: () => {
+      toast('success', 'Template updated');
+      setEditingTpl(null);
+      void qc.invalidateQueries({ queryKey: ['wa-templates'] });
+    },
+    onError: (e: any) => toast('error', e?.message ?? 'Failed to update template'),
+  });
+
+  const retryMut = useMutation({
+    mutationFn: (id: string) => gelaxApi.whatsappRetryMessage(id),
+    onSuccess: () => {
+      toast('success', 'Message retry queued/dispatched');
+      void qc.invalidateQueries({ queryKey: ['wa-messages'] });
+    },
+    onError: (e: any) => toast('error', e?.message ?? 'Retry failed'),
+  });
+
+  const st = statusQ.data;
+  const connStatus = st?.connection_status || st?.status || 'DISCONNECTED';
+
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      <div className="card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h3 style={{ margin: 0 }}>WhatsApp Business Integration</h3>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-secondary)', marginTop: 4 }}>
+              Official Meta WhatsApp Cloud API with automatic Click-to-Chat fallback. Tokens are encrypted/stored server-side and never exposed.
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <Badge tone={connStatus === 'CONNECTED' ? 'success' : 'warning'}>{connStatus}</Badge>
+            {connStatus === 'CONNECTED' ? (
+              <Button small variant="danger" onClick={() => disconnectMut.mutate()}>Disconnect</Button>
+            ) : (
+              <Button small variant="secondary" onClick={() => reconnectMut.mutate()}>Reconnect</Button>
+            )}
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8, marginTop: 12 }}>
+          <div className="card" style={{ padding: '8px 12px' }}>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-secondary)' }}>Connected Number</div>
+            <div style={{ fontWeight: 700 }}>{st?.phone_number || 'Not configured'}</div>
+          </div>
+          <div className="card" style={{ padding: '8px 12px' }}>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-secondary)' }}>Provider / Mode</div>
+            <div style={{ fontWeight: 700 }}>{st?.provider || st?.mode || 'CLICK_TO_CHAT'}</div>
+          </div>
+          <div className="card" style={{ padding: '8px 12px' }}>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-secondary)' }}>Access Token</div>
+            <div style={{ fontWeight: 700 }}>{st?.has_token ? 'Configured (Hidden)' : 'Not Set (Click-to-Chat)'}</div>
+          </div>
+          <div className="card" style={{ padding: '8px 12px' }}>
+            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-secondary)' }}>Last Connected</div>
+            <div style={{ fontWeight: 700 }}>{st?.last_connected_at ? new Date(st.last_connected_at).toLocaleString('en-IN') : '—'}</div>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10, marginTop: 14 }}>
+          <Field label="Business Name">
+            <Input placeholder={st?.business_name || 'GELAX ERP'} value={businessName} onChange={(e) => setBusinessName(e.target.value)} />
+          </Field>
+          <Field label="WhatsApp Phone Number">
+            <Input placeholder={st?.phone_number || '91XXXXXXXXXX'} value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} />
+          </Field>
+          <Field label="Meta Phone Number ID">
+            <Input placeholder={st?.phone_number_id || 'Cloud API Phone Number ID'} value={phoneNumberId} onChange={(e) => setPhoneNumberId(e.target.value)} />
+          </Field>
+          <Field label="WABA ID">
+            <Input placeholder={st?.waba_id || 'WhatsApp Business Account ID'} value={wabaId} onChange={(e) => setWabaId(e.target.value)} />
+          </Field>
+          <Field label="Mode">
+            <Select value={mode} onChange={(e) => setMode(e.target.value)}>
+              <option value="META_CLOUD_API">Meta Cloud API (Official)</option>
+              <option value="CLICK_TO_CHAT">Click-to-Chat Fallback</option>
+            </Select>
+          </Field>
+          <Field label="Meta Permanent Access Token (write-only)">
+            <Input type="password" placeholder="Leave blank to keep existing" value={accessToken} onChange={(e) => setAccessToken(e.target.value)} />
+          </Field>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+          <Button variant="primary" disabled={connectMut.isPending} onClick={() => connectMut.mutate()}>
+            {connectMut.isPending ? 'Saving...' : 'Save & Connect WhatsApp'}
+          </Button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Channel & Event Message Templates</h3>
+        {templatesQ.isLoading ? <Spinner /> : (
+          <TableWrap>
+            <table className="table">
+              <thead><tr><th>Event</th><th>Channel / Brand</th><th>Template Preview</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                {(templatesQ.data || []).map((t: any) => (
+                  <tr key={t.id}>
+                    <td><code>{t.event_key}</code></td>
+                    <td>{t.channel_key || 'ALL'}</td>
+                    <td style={{ maxWidth: 380, fontSize: 12 }}>{t.message_body}</td>
+                    <td><Badge tone={t.is_active ? 'success' : 'muted'}>{t.is_active ? 'Active' : 'Disabled'}</Badge></td>
+                    <td>
+                      <Button small variant="secondary" onClick={() => { setEditingTpl(t); setTplBody(t.message_body || ''); setTplActive(!!t.is_active); }}>
+                        Edit
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+      </div>
+
+      <div className="card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <h3 style={{ margin: 0 }}>Message Logs & Delivery Status</h3>
+          <div style={{ minWidth: 160 }}>
+            <Select value={msgFilter} onChange={(e) => setMsgFilter(e.target.value)}>
+              <option value="">All Statuses</option>
+              <option value="SENT">Sent</option>
+              <option value="DELIVERED">Delivered</option>
+              <option value="READ">Read</option>
+              <option value="FAILED">Failed</option>
+              <option value="CLICK_TO_CHAT">Click-to-Chat</option>
+            </Select>
+          </div>
+        </div>
+        {messagesQ.isLoading ? <Spinner /> : (messagesQ.data || []).length === 0 ? (
+          <div className="text-muted">No WhatsApp messages logged yet.</div>
+        ) : (
+          <TableWrap>
+            <table className="table">
+              <thead><tr><th>Time</th><th>Recipient</th><th>Event / Channel</th><th>Message</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                {(messagesQ.data || []).map((m: any) => (
+                  <tr key={m.id}>
+                    <td style={{ fontSize: 12 }}>{m.created_at ? new Date(m.created_at).toLocaleString('en-IN') : '—'}</td>
+                    <td><div>{m.recipient_name || '—'}</div><div className="text-muted" style={{ fontSize: 11 }}>{m.recipient_phone}</div></td>
+                    <td><code>{m.event_key}</code><div className="text-muted" style={{ fontSize: 11 }}>{m.channel_key || '—'}</div></td>
+                    <td style={{ maxWidth: 320, fontSize: 12 }}>{m.message_body}</td>
+                    <td>
+                      <Badge tone={m.status === 'DELIVERED' || m.status === 'READ' || m.status === 'SENT' ? 'success' : m.status === 'FAILED' ? 'danger' : 'warning'}>
+                        {m.status}
+                      </Badge>
+                      {m.error_message && <div style={{ color: 'var(--danger)', fontSize: 11 }}>{m.error_message}</div>}
+                    </td>
+                    <td>
+                      {m.status === 'FAILED' && (
+                        <Button small variant="secondary" onClick={() => retryMut.mutate(m.id)}>Retry</Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+      </div>
+
+      {editingTpl && (
+        <Modal open title={`Edit Template — ${editingTpl.event_key} (${editingTpl.channel_key || 'ALL'})`} onClose={() => setEditingTpl(null)} width={560}>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
+              Placeholders: <code>{'{{customer_name}}'}</code>, <code>{'{{invoice_no}}'}</code>, <code>{'{{amount}}'}</code>, <code>{'{{business_name}}'}</code>, <code>{'{{date}}'}</code>
+            </div>
+            <Field label="Message Body">
+              <Textarea rows={4} value={tplBody} onChange={(e) => setTplBody(e.target.value)} />
+            </Field>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+              <input type="checkbox" checked={tplActive} onChange={(e) => setTplActive(e.target.checked)} />
+              Template Active
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button variant="ghost" onClick={() => setEditingTpl(null)}>Cancel</Button>
+              <Button variant="primary" disabled={updateTplMut.isPending} onClick={() => updateTplMut.mutate()}>
+                {updateTplMut.isPending ? 'Saving...' : 'Save Template'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
   );
 }

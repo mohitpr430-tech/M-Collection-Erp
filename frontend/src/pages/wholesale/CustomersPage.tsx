@@ -6,6 +6,7 @@ import {
 } from '../../components/ui';
 import { useAuth } from '../../auth/AuthContext';
 import { wholesaleApi, type CustomerView, type CreditView, type CustomerUpsert } from '../../api/wholesale';
+import { gelaxApi } from '../../api/gelax';
 import { formatInr } from '../../lib/format';
 
 /** WHO-002 customer directory + WHO-003 profile + WHO-004 credit settings. */
@@ -17,6 +18,7 @@ export default function CustomersPage() {
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<CustomerView | 'new' | null>(null);
   const [creditFor, setCreditFor] = useState<string | null>(null);
+  const [profileFor, setProfileFor] = useState<string | null>(null);
 
   const categories = useQuery({ queryKey: ['ws-categories'], queryFn: wholesaleApi.categories });
   const customers = useQuery({
@@ -60,7 +62,8 @@ export default function CustomersPage() {
                   <td><Badge tone={c.creditStatus === 'ACTIVE' ? 'success' : c.creditStatus === 'NOT_ENABLED' ? 'muted' : 'warning'}>{c.creditStatus.replaceAll('_', ' ')}</Badge></td>
                   <td><Badge tone={c.status === 'ACTIVE' ? 'success' : c.status === 'BLOCKED' ? 'danger' : 'warning'}>{c.status.replaceAll('_', ' ')}</Badge></td>
                   <td>{c.salespersonName ?? '—'}</td>
-                  <td onClick={(e) => e.stopPropagation()}>
+                  <td onClick={(e) => e.stopPropagation()} style={{ display: 'flex', gap: 6 }}>
+                    <Button small variant="ghost" onClick={() => setProfileFor(c.id)}>Profile</Button>
                     {hasPermission('CREDIT_VIEW') && <Button small variant="secondary" onClick={() => setCreditFor(c.id)}>Credit</Button>}
                   </td>
                 </tr>
@@ -77,6 +80,7 @@ export default function CustomersPage() {
           onSaved={() => { setEditing(null); void qc.invalidateQueries({ queryKey: ['ws-customers'] }); }} />
       )}
       {creditFor && <CreditModal customerId={creditFor} onClose={() => setCreditFor(null)} />}
+      {profileFor && <CustomerProfileModal customerId={profileFor} onClose={() => setProfileFor(null)} />}
     </div>
   );
 }
@@ -196,6 +200,94 @@ export function CreditModal({ customerId, onClose }: { customerId: string; onClo
             </div>
           ))}
         </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** 360° Wholesale Customer Profile: purchase summary, wholesale & POS history. */
+function CustomerProfileModal({ customerId, onClose }: { customerId: string; onClose: () => void }) {
+  const profile = useQuery({
+    queryKey: ['ws-profile', customerId],
+    queryFn: () => gelaxApi.wholesaleCustomerProfile(customerId),
+  });
+  if (profile.isLoading) return <Spinner />;
+  if (profile.isError) return <ErrorState message={(profile.error as Error).message} />;
+  const p = profile.data!;
+  const c = p.customer || {};
+  const s = p.summary || {};
+  const wsInvoices: any[] = p.wholesaleInvoices || [];
+  const posInvoices: any[] = p.posInvoices || [];
+
+  return (
+    <Modal open title={`Wholesale Profile — ${c.business_name || 'Customer'}`} onClose={onClose} width={780}>
+      <div style={{ display: 'grid', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
+          {[
+            ['Total Orders', String(s.totalOrders ?? 0)],
+            ['Total Purchase', formatInr(Number(s.totalPurchaseValue || 0))],
+            ['Total Paid', formatInr(Number(s.totalPaidAmount || 0))],
+            ['Outstanding', formatInr(Number(s.outstandingBalance || 0))],
+            ['Last Purchase', s.lastPurchaseDate ? String(s.lastPurchaseDate).slice(0, 10) : '—'],
+          ].map(([label, val]) => (
+            <div key={label} className="card" style={{ padding: '8px 12px' }}>
+              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-secondary)' }}>{label}</div>
+              <div style={{ fontWeight: 700 }}>{val}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="card" style={{ padding: 12, fontSize: 'var(--text-sm)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+          <div><strong>Contact:</strong> {c.contact_person || '—'}</div>
+          <div><strong>Mobile:</strong> {c.mobile || '—'}</div>
+          <div><strong>WhatsApp:</strong> {c.whatsapp_number || c.mobile || '—'} ({c.whatsapp_opt_in === false ? 'Opted Out' : 'Opted In'})</div>
+          <div><strong>City / Village:</strong> {c.village || '—'} {c.state ? `, ${c.state}` : ''}</div>
+          <div><strong>GSTIN:</strong> {c.gstin || '—'}</div>
+          <div><strong>Status:</strong> <Badge tone={c.status === 'ACTIVE' ? 'success' : 'warning'}>{c.status || 'ACTIVE'}</Badge></div>
+        </div>
+
+        <div>
+          <strong style={{ fontSize: 'var(--text-sm)' }}>Wholesale Invoices ({wsInvoices.length})</strong>
+          {wsInvoices.length === 0 ? (
+            <div style={{ color: 'var(--ink-secondary)', fontSize: 'var(--text-sm)', marginTop: 4 }}>No wholesale invoices yet.</div>
+          ) : (
+            <table className="table" style={{ marginTop: 6 }}>
+              <thead><tr><th>Invoice #</th><th>Date</th><th>Total</th><th>Paid</th><th>Status</th></tr></thead>
+              <tbody>
+                {wsInvoices.slice(0, 10).map((inv) => (
+                  <tr key={inv.id}>
+                    <td><code>{inv.invoice_no}</code></td>
+                    <td>{inv.invoice_date ? String(inv.invoice_date).slice(0, 10) : '—'}</td>
+                    <td>{formatInr(Number(inv.grand_total || 0))}</td>
+                    <td>{formatInr(Number(inv.paid_amount || 0))}</td>
+                    <td><Badge tone={inv.status === 'PAID' ? 'success' : 'warning'}>{inv.status}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {posInvoices.length > 0 && (
+          <div>
+            <strong style={{ fontSize: 'var(--text-sm)' }}>POS / Channel Purchases ({posInvoices.length})</strong>
+            <table className="table" style={{ marginTop: 6 }}>
+              <thead><tr><th>Bill #</th><th>Channel</th><th>Date</th><th>Total</th><th>Paid</th><th>Status</th></tr></thead>
+              <tbody>
+                {posInvoices.slice(0, 10).map((sale) => (
+                  <tr key={sale.id}>
+                    <td><code>{sale.bill_no}</code></td>
+                    <td>{sale.sales_channel || 'POS'}</td>
+                    <td>{sale.created_at ? String(sale.created_at).slice(0, 10) : '—'}</td>
+                    <td>{formatInr(Number(sale.net_amount || 0))}</td>
+                    <td>{formatInr(Number(sale.paid_amount || 0))}</td>
+                    <td><Badge tone={sale.payment_status === 'PAID' ? 'success' : 'warning'}>{sale.payment_status || sale.status}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </Modal>
   );

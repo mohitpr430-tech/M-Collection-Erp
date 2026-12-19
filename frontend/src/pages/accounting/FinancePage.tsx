@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -15,17 +15,33 @@ import { formatInr } from '../../lib/format';
  * Phase 7 — Finance & Accounting (tabbed).
  * Every figure comes from the posted general ledger; drafts never inflate totals.
  */
-export default function FinancePage() {
+export default function FinancePage({ defaultTab }: { defaultTab?: Tab }) {
   const [searchParams] = useSearchParams();
   const { hasPermission } = useAuth();
   const canSeeProfit = hasPermission('PURCHASE_COST_VIEW');
   const initialPreset = searchParams.get('preset');
-  const [tab, setTab] = useState<Tab>(initialPreset ? 'sales report' : 'dashboard');
+  const initialTab = searchParams.get('tab');
+  const [tab, setTab] = useState<Tab>(
+    defaultTab && canSeeProfit
+      ? defaultTab
+      : initialTab === 'payroll' && canSeeProfit
+        ? 'employee salary / payroll'
+        : initialPreset
+          ? 'sales report'
+          : 'dashboard'
+  );
+  useEffect(() => {
+    if (defaultTab && canSeeProfit) {
+      setTab(defaultTab);
+    } else if (initialTab === 'payroll' && canSeeProfit) {
+      setTab('employee salary / payroll');
+    }
+  }, [defaultTab, initialTab, canSeeProfit]);
   const tabs: Tab[] = [
     'dashboard',
     'sales report',
     'pending payments',
-    ...(canSeeProfit ? ['admin p&l' as const] : []),
+    ...(canSeeProfit ? ['employee salary / payroll' as const, 'admin p&l' as const] : []),
     'chart of accounts', 'journals', 'reports', 'bank', 'expenses', 'periods', 'assets', 'events',
   ];
   return (
@@ -34,13 +50,14 @@ export default function FinancePage() {
       <div className="card" style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
         {tabs.map((t) => (
           <Button key={t} small variant={tab === t ? 'primary' : 'ghost'} onClick={() => setTab(t)}>
-            {t === 'admin p&l' ? 'Admin P&L' : t[0].toUpperCase() + t.slice(1)}
+            {t === 'admin p&l' ? 'Admin P&L' : t === 'employee salary / payroll' ? 'Employee Salary / Payroll' : t[0].toUpperCase() + t.slice(1)}
           </Button>
         ))}
       </div>
       {tab === 'dashboard' && <Dashboard />}
       {tab === 'sales report' && <SalesReportTab initialPreset={initialPreset || 'today'} />}
       {tab === 'pending payments' && <PendingPaymentsTab />}
+      {tab === 'employee salary / payroll' && canSeeProfit && <PayrollTab />}
       {tab === 'admin p&l' && canSeeProfit && <AdminProfitTab />}
       {tab === 'chart of accounts' && <ChartOfAccounts />}
       {tab === 'journals' && <Journals />}
@@ -54,7 +71,7 @@ export default function FinancePage() {
   );
 }
 
-type Tab = 'dashboard' | 'sales report' | 'pending payments' | 'admin p&l' | 'chart of accounts' | 'journals' | 'reports' | 'bank'
+type Tab = 'dashboard' | 'sales report' | 'pending payments' | 'employee salary / payroll' | 'admin p&l' | 'chart of accounts' | 'journals' | 'reports' | 'bank'
   | 'expenses' | 'periods' | 'assets' | 'events';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -1185,12 +1202,16 @@ function AdminProfitTab() {
         <div className="card">
           <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>Gross Profit / Expenses</div>
           <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{formatInr(Number(s.grossProfit ?? 0))}</div>
-          <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>OpEx: {formatInr(Number(s.operatingExpenses ?? 0))}</div>
+          <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+            Salaries: {formatInr(Number(s.salaryExpenses ?? 0))} · Other: {formatInr(Number(s.otherExpenses ?? 0))}
+          </div>
         </div>
         <div className="card">
-          <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>Inventory Cost Valuation</div>
+          <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>Payroll &amp; Inventory Valuation</div>
           <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{formatInr(Number(s.inventoryValuation ?? 0))}</div>
-          <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>China Profit: {formatInr(Number(s.chinaProfit ?? 0))} · India: {formatInr(Number(s.indiaProfit ?? 0))}</div>
+          <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+            Pending Salaries: {formatInr(Number(s.pendingSalaries ?? 0))} ({s.activeEmployees ?? 0} staff)
+          </div>
         </div>
       </div>
 
@@ -1323,6 +1344,544 @@ function PendingPaymentsTab() {
             </tbody>
           </table>
         </div>
+      )}
+    </div>
+  );
+}
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function PayrollTab() {
+  const qc = useQueryClient();
+  const now = new Date();
+  const [year, setYear] = useState(now.getFullYear());
+  const [month, setMonth] = useState(now.getMonth() + 1);
+  const [subTab, setSubTab] = useState<'monthly' | 'attendance' | 'employees' | 'history'>('monthly');
+  const [attDate, setAttDate] = useState(today());
+  const [workNotes, setWorkNotes] = useState<Record<string, string>>({});
+
+  const [empModal, setEmpModal] = useState<any | null>(null);
+  const [empForm, setEmpForm] = useState({
+    fullName: '', mobile: '', department: '', designation: '', assignedArea: '', responsibilities: '', joiningDate: '',
+    monthlySalary: '0', salaryPaymentDay: '5', preferredPaymentMethod: 'UPI', status: 'ACTIVE', notes: '',
+  });
+
+  const [payRow, setPayRow] = useState<any | null>(null);
+  const [payForm, setPayForm] = useState({
+    advanceDeduction: '0', otherDeduction: '0', payAmount: '0',
+    paymentDate: today(), paymentMethod: 'UPI', referenceNo: '', notes: '',
+  });
+  const [lastReceipt, setLastReceipt] = useState<any | null>(null);
+
+  const [histEmpId, setHistEmpId] = useState('');
+  const [histStatus, setHistStatus] = useState('');
+
+  const monthlyQ = useQuery({
+    queryKey: ['payroll-monthly', year, month],
+    queryFn: () => gelaxApi.monthlyPayroll(year, month),
+  });
+  const empsQ = useQuery({
+    queryKey: ['payroll-employees'],
+    queryFn: gelaxApi.payrollEmployees,
+  });
+  const histQ = useQuery({
+    queryKey: ['payroll-history', histEmpId, year, month, histStatus],
+    queryFn: () => gelaxApi.salaryHistory({ employeeId: histEmpId || undefined, year, month, status: histStatus || undefined }),
+    enabled: subTab === 'history',
+  });
+  const attQ = useQuery({
+    queryKey: ['payroll-attendance', attDate],
+    queryFn: () => gelaxApi.payrollAttendance(attDate),
+    enabled: subTab === 'attendance',
+  });
+
+  const markAtt = useMutation({
+    mutationFn: (p: { employeeId: string; status: string; workSummary?: string }) =>
+      gelaxApi.markAttendance({ employeeId: p.employeeId, attendanceDate: attDate, status: p.status, workSummary: p.workSummary }),
+    onSuccess: () => {
+      toast('success', 'Attendance saved');
+      void qc.invalidateQueries({ queryKey: ['payroll-attendance', attDate] });
+      void qc.invalidateQueries({ queryKey: ['payroll-monthly'] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Failed to save attendance'),
+  });
+
+  const saveEmp = useMutation({
+    mutationFn: () => {
+      const payload = {
+        ...empForm,
+        monthlySalary: Number(empForm.monthlySalary || 0),
+        salaryPaymentDay: Number(empForm.salaryPaymentDay || 5),
+      };
+      return empModal?.id ? gelaxApi.updateEmployee(empModal.id, payload) : gelaxApi.createEmployee(payload);
+    },
+    onSuccess: () => {
+      toast('success', empModal?.id ? 'Employee updated' : 'Employee added');
+      setEmpModal(null);
+      void qc.invalidateQueries({ queryKey: ['payroll-employees'] });
+      void qc.invalidateQueries({ queryKey: ['payroll-monthly'] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Failed to save employee'),
+  });
+
+  const submitPay = useMutation({
+    mutationFn: () => gelaxApi.paySalary({
+      employeeId: payRow.employee_id,
+      year,
+      month,
+      advanceDeduction: Number(payForm.advanceDeduction || 0),
+      otherDeduction: Number(payForm.otherDeduction || 0),
+      payAmount: Number(payForm.payAmount || 0),
+      paymentDate: payForm.paymentDate,
+      paymentMethod: payForm.paymentMethod,
+      referenceNo: payForm.referenceNo || undefined,
+      notes: payForm.notes || undefined,
+    }),
+    onSuccess: (res) => {
+      toast('success', `Salary paid (${res.expenseNo})`);
+      setPayRow(null);
+      setLastReceipt(res);
+      void qc.invalidateQueries({ queryKey: ['payroll-monthly'] });
+      void qc.invalidateQueries({ queryKey: ['payroll-history'] });
+      void qc.invalidateQueries({ queryKey: ['admin-profit-summary'] });
+    },
+    onError: (e) => toast('error', e instanceof Error ? e.message : 'Failed to pay salary'),
+  });
+
+  const mData = monthlyQ.data;
+  const emps = empsQ.data ?? [];
+
+  const whatsappSalaryUrl = (r: any) => {
+    const digits = String(r.employeeMobile || '').replace(/\D/g, '');
+    const phone = digits.length === 10 ? `91${digits}` : digits;
+    const msg = `Hello ${r.employeeName},\n\nYour salary for ${r.monthLabel} has been successfully processed.\n\nSalary Amount: ${formatInr(Number(r.paidAmount ?? 0))}\nPayment Date: ${r.paymentDate}\nPayment Method: ${r.paymentMethod}\n\nThank you.\nPowered by GELAX ERP.`;
+    return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+  };
+
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      {/* Top Payroll KPI Cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+        <div className="card" style={{ background: '#202124', color: '#fff' }}>
+          <div style={{ fontSize: 12, color: '#A8AEA7' }}>Total Monthly Salary Expense</div>
+          <div style={{ fontSize: 24, fontWeight: 700, color: '#D9FF00', marginTop: 4 }}>
+            {formatInr(Number(mData?.totalMonthlySalaryExpense ?? 0))}
+          </div>
+          <div style={{ fontSize: 12, color: '#A8AEA7' }}>{mData?.monthLabel ?? ''}</div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>Total Salary Paid</div>
+          <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: 'var(--success)' }}>
+            {formatInr(Number(mData?.totalSalaryPaid ?? 0))}
+          </div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>Pending Salaries</div>
+          <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4, color: 'var(--warning)' }}>
+            {formatInr(Number(mData?.totalPendingSalary ?? 0))}
+          </div>
+        </div>
+        <div className="card">
+          <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>Active Employees</div>
+          <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{mData?.activeEmployees ?? emps.length}</div>
+        </div>
+      </div>
+
+      {/* Controls Bar */}
+      <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <Button small variant={subTab === 'monthly' ? 'primary' : 'secondary'} onClick={() => setSubTab('monthly')}>Monthly Payroll</Button>
+          <Button small variant={subTab === 'attendance' ? 'primary' : 'secondary'} onClick={() => setSubTab('attendance')}>Attendance &amp; Work</Button>
+          <Button small variant={subTab === 'employees' ? 'primary' : 'secondary'} onClick={() => setSubTab('employees')}>Employee Profiles</Button>
+          <Button small variant={subTab === 'history' ? 'primary' : 'secondary'} onClick={() => setSubTab('history')}>Salary History</Button>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Select value={String(month)} onChange={(e) => setMonth(Number(e.target.value))} style={{ width: 140 }}>
+            {MONTH_NAMES.map((name, i) => <option key={i + 1} value={String(i + 1)}>{name}</option>)}
+          </Select>
+          <Select value={String(year)} onChange={(e) => setYear(Number(e.target.value))} style={{ width: 100 }}>
+            {[2025, 2026, 2027, 2028].map((y) => <option key={y} value={String(y)}>{y}</option>)}
+          </Select>
+          <Button
+            small
+            onClick={() => {
+              setEmpForm({
+                fullName: '', mobile: '', department: '', designation: '', assignedArea: '', responsibilities: '', joiningDate: '',
+                monthlySalary: '0', salaryPaymentDay: '5', preferredPaymentMethod: 'UPI', status: 'ACTIVE', notes: '',
+              });
+              setEmpModal({});
+            }}
+          >
+            + Add Employee
+          </Button>
+          <Button small variant="secondary" onClick={() => window.print()}>Print / PDF</Button>
+        </div>
+      </div>
+
+      {lastReceipt && (
+        <div className="card" style={{ background: '#F0FDF4', borderColor: '#86EFAC', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div style={{ fontSize: 13 }}>
+            <strong>Salary Recorded ({lastReceipt.expenseNo}):</strong> {lastReceipt.employeeName} — {formatInr(Number(lastReceipt.paidAmount))} ({lastReceipt.paymentMethod}) for {lastReceipt.monthLabel}.
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {lastReceipt.employeeMobile ? (
+              <a href={whatsappSalaryUrl(lastReceipt)} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm" style={{ textDecoration: 'none' }}>
+                Send WhatsApp Notification
+              </a>
+            ) : (
+              <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Add mobile number to send WhatsApp notification</span>
+            )}
+            <Button small variant="ghost" onClick={() => setLastReceipt(null)}>Dismiss</Button>
+          </div>
+        </div>
+      )}
+
+      {subTab === 'monthly' && (
+        <div className="card" style={{ overflowX: 'auto' }}>
+          <h3 style={{ fontSize: 15, marginBottom: 10 }}>Monthly Salary &amp; Work Overview — {mData?.monthLabel}</h3>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Handles / Responsibilities</th>
+                <th>Attendance (Month)</th>
+                <th style={{ textAlign: 'right' }}>Monthly Salary</th>
+                <th style={{ textAlign: 'right' }}>Paid</th>
+                <th style={{ textAlign: 'right' }}>Remaining</th>
+                <th>Pay Schedule</th>
+                <th>Status</th>
+                <th style={{ textAlign: 'right' }}>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(mData?.rows ?? []).map((r: any) => (
+                <tr key={r.salary_id}>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{r.full_name} <span style={{ fontFamily: 'monospace', fontSize: 11.5, color: 'var(--ink-muted)' }}>({r.employee_code})</span></div>
+                    <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{r.department} · {r.mobile || 'No mobile'}</div>
+                  </td>
+                  <td style={{ maxWidth: 260, fontSize: 12.5 }}>
+                    <div style={{ fontWeight: 600 }}>{r.assigned_area || r.department}</div>
+                    <div style={{ color: 'var(--ink-muted)' }}>{r.responsibilities || '—'}</div>
+                  </td>
+                  <td style={{ fontSize: 12 }}>
+                    <span style={{ color: 'var(--success)', fontWeight: 600 }}>{r.present_days ?? 0}P</span> ·{' '}
+                    <span>{r.half_days ?? 0}HD</span> ·{' '}
+                    <span style={{ color: 'var(--danger)' }}>{r.absent_days ?? 0}A</span> ·{' '}
+                    <span style={{ color: 'var(--warning)' }}>{r.leave_days ?? 0}L</span>
+                  </td>
+                  <td style={{ textAlign: 'right' }}>{formatInr(Number(r.net_payable ?? 0))}</td>
+                  <td style={{ textAlign: 'right', color: 'var(--success)', fontWeight: 600 }}>{formatInr(Number(r.paid_amount ?? 0))}</td>
+                  <td style={{ textAlign: 'right', color: Number(r.remaining_amount) > 0 ? 'var(--warning)' : 'var(--ink-muted)', fontWeight: 700 }}>
+                    {formatInr(Number(r.remaining_amount ?? 0))}
+                  </td>
+                  <td style={{ fontSize: 12 }}>
+                    Day {r.salary_payment_day ?? 5} · {r.preferred_payment_method || 'UPI'}
+                  </td>
+                  <td><Badge tone={r.status === 'PAID' ? 'success' : 'warning'}>{r.status}</Badge></td>
+                  <td style={{ textAlign: 'right' }}>
+                    <Button
+                      small
+                      disabled={Number(r.remaining_amount ?? 0) <= 0}
+                      onClick={() => {
+                        setPayRow(r);
+                        setPayForm({
+                          advanceDeduction: String(r.advance_deduction ?? 0),
+                          otherDeduction: String(r.other_deduction ?? 0),
+                          payAmount: String(Number(r.remaining_amount ?? 0)),
+                          paymentDate: today(),
+                          paymentMethod: r.preferred_payment_method || 'UPI',
+                          referenceNo: '',
+                          notes: '',
+                        });
+                      }}
+                    >
+                      PAY SALARY
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {subTab === 'attendance' && (
+        <div className="card" style={{ display: 'grid', gap: 12, overflowX: 'auto' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h3 style={{ fontSize: 15, margin: 0 }}>Daily Attendance &amp; Work Log</h3>
+              <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
+                Track attendance and daily work handled by each employee
+              </p>
+            </div>
+            <Field label="Attendance Date">
+              <Input type="date" value={attDate} onChange={(e) => setAttDate(e.target.value)} />
+            </Field>
+          </div>
+          {attQ.isLoading ? <Spinner label="Loading attendance" /> : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Area Handled</th>
+                  <th>Work Summary ({attDate})</th>
+                  <th>Status</th>
+                  <th style={{ textAlign: 'right' }}>Mark Attendance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(attQ.data ?? []).map((a: any) => {
+                  const summary = workNotes[a.employee_id] ?? a.work_summary ?? '';
+                  return (
+                    <tr key={a.employee_id}>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>{a.full_name}</div>
+                        <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{a.employee_code} · {a.department}</div>
+                      </td>
+                      <td style={{ fontSize: 12.5 }}>{a.assigned_area || a.department}</td>
+                      <td style={{ minWidth: 220 }}>
+                        <Input
+                          value={summary}
+                          placeholder="What they handled today…"
+                          onChange={(e) => setWorkNotes((w) => ({ ...w, [a.employee_id]: e.target.value }))}
+                        />
+                      </td>
+                      <td>
+                        <Badge tone={a.status === 'PRESENT' ? 'success' : a.status === 'ABSENT' ? 'danger' : 'warning'}>
+                          {a.status}
+                        </Badge>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
+                          {[['PRESENT', 'Present'], ['HALF_DAY', 'Half Day'], ['ABSENT', 'Absent'], ['LEAVE', 'Leave']].map(([st, lbl]) => (
+                            <Button
+                              key={st}
+                              small
+                              variant={a.status === st ? 'primary' : 'secondary'}
+                              disabled={markAtt.isPending}
+                              onClick={() => markAtt.mutate({ employeeId: a.employee_id, status: st, workSummary: summary || undefined })}
+                            >
+                              {lbl}
+                            </Button>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+
+      {subTab === 'employees' && (
+        <div className="card" style={{ overflowX: 'auto' }}>
+          <h3 style={{ fontSize: 15, marginBottom: 10 }}>Employee Profiles ({emps.length})</h3>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Name</th>
+                <th>Mobile</th>
+                <th>Department</th>
+                <th>Designation</th>
+                <th style={{ textAlign: 'right' }}>Monthly Salary</th>
+                <th>Pay Method</th>
+                <th>Status</th>
+                <th style={{ textAlign: 'right' }}>Edit</th>
+              </tr>
+            </thead>
+            <tbody>
+              {emps.map((e: any) => (
+                <tr key={e.id}>
+                  <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{e.employee_code}</td>
+                  <td style={{ fontWeight: 600 }}>{e.full_name}</td>
+                  <td>{e.mobile || '—'}</td>
+                  <td>{e.department}</td>
+                  <td>{e.designation || '—'}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 700 }}>{formatInr(Number(e.monthly_salary ?? 0))}</td>
+                  <td>{e.preferred_payment_method}</td>
+                  <td><Badge tone={e.status === 'ACTIVE' ? 'success' : 'muted'}>{e.status}</Badge></td>
+                  <td style={{ textAlign: 'right' }}>
+                    <Button
+                      small
+                      variant="secondary"
+                      onClick={() => {
+                        setEmpForm({
+                          fullName: e.full_name ?? '',
+                          mobile: e.mobile ?? '',
+                          department: e.department ?? '',
+                          designation: e.designation ?? '',
+                          assignedArea: e.assigned_area ?? '',
+                          responsibilities: e.responsibilities ?? '',
+                          joiningDate: e.joining_date ? String(e.joining_date).slice(0, 10) : '',
+                          monthlySalary: String(Number(e.monthly_salary ?? 0)),
+                          salaryPaymentDay: String(e.salary_payment_day ?? 5),
+                          preferredPaymentMethod: e.preferred_payment_method ?? 'UPI',
+                          status: e.status ?? 'ACTIVE',
+                          notes: e.notes ?? '',
+                        });
+                        setEmpModal(e);
+                      }}
+                    >
+                      Edit
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {subTab === 'history' && (
+        <div className="card" style={{ display: 'grid', gap: 12, overflowX: 'auto' }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <Field label="Employee">
+              <Select value={histEmpId} onChange={(e) => setHistEmpId(e.target.value)} style={{ width: 200 }}>
+                <option value="">All Employees</option>
+                {emps.map((e: any) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Status">
+              <Select value={histStatus} onChange={(e) => setHistStatus(e.target.value)} style={{ width: 160 }}>
+                <option value="">All Statuses</option>
+                <option value="PAID">Paid</option>
+                <option value="PARTIALLY_PAID">Partially Paid</option>
+                <option value="PENDING">Pending</option>
+              </Select>
+            </Field>
+          </div>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th>Month</th>
+                <th style={{ textAlign: 'right' }}>Monthly Salary</th>
+                <th style={{ textAlign: 'right' }}>Payment</th>
+                <th style={{ textAlign: 'right' }}>Pending</th>
+                <th>Date</th>
+                <th>Method</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(histQ.data ?? []).length === 0 ? (
+                <tr><td colSpan={8} style={{ textAlign: 'center', padding: 24, color: 'var(--ink-muted)' }}>No salary payments recorded for this filter.</td></tr>
+              ) : (histQ.data ?? []).map((h: any) => (
+                <tr key={h.payment_id}>
+                  <td style={{ fontWeight: 600 }}>{h.full_name}</td>
+                  <td>{MONTH_NAMES[(h.salary_month ?? 1) - 1]} {h.salary_year}</td>
+                  <td style={{ textAlign: 'right' }}>{formatInr(Number(h.monthly_salary ?? 0))}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 700 }}>{formatInr(Number(h.payment_amount ?? 0))}</td>
+                  <td style={{ textAlign: 'right' }}>{formatInr(Number(h.pending_amount ?? 0))}</td>
+                  <td>{h.payment_date}</td>
+                  <td>{h.payment_method}</td>
+                  <td><Badge tone={h.salary_status === 'PAID' ? 'success' : 'warning'}>{h.salary_status}</Badge></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Add / Edit Employee Modal */}
+      {empModal && (
+        <Modal open={!!empModal} title={empModal.id ? `Edit Employee — ${empModal.full_name}` : 'Add Employee'} onClose={() => setEmpModal(null)} width={560}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <Field label="Employee Name" required><Input value={empForm.fullName} onChange={(e) => setEmpForm({ ...empForm, fullName: e.target.value })} /></Field>
+            <Field label="Mobile Number"><Input value={empForm.mobile} onChange={(e) => setEmpForm({ ...empForm, mobile: e.target.value })} placeholder="10-digit mobile" /></Field>
+            <Field label="Department" required><Input value={empForm.department} onChange={(e) => setEmpForm({ ...empForm, department: e.target.value })} /></Field>
+            <Field label="Designation"><Input value={empForm.designation} onChange={(e) => setEmpForm({ ...empForm, designation: e.target.value })} /></Field>
+            <Field label="Assigned Area / Role"><Input value={empForm.assignedArea} onChange={(e) => setEmpForm({ ...empForm, assignedArea: e.target.value })} placeholder="e.g. Inventory & Warehouse" /></Field>
+            <Field label="Responsibilities / Work Handled"><Input value={empForm.responsibilities} onChange={(e) => setEmpForm({ ...empForm, responsibilities: e.target.value })} placeholder="What they handle daily" /></Field>
+            <Field label="Monthly Salary (₹)" required>
+              <Input
+                type="text"
+                inputMode="decimal"
+                value={empForm.monthlySalary}
+                onWheel={(e) => e.currentTarget.blur()}
+                onChange={(e) => {
+                  if (e.target.value === '' || /^\d*(\.\d{0,2})?$/.test(e.target.value)) {
+                    setEmpForm({ ...empForm, monthlySalary: e.target.value });
+                  }
+                }}
+              />
+            </Field>
+            <Field label="Payment Method">
+              <Select value={empForm.preferredPaymentMethod} onChange={(e) => setEmpForm({ ...empForm, preferredPaymentMethod: e.target.value })}>
+                <option value="UPI">UPI</option>
+                <option value="CASH">Cash</option>
+                <option value="BANK_TRANSFER">Bank Transfer</option>
+                <option value="OTHER">Other</option>
+              </Select>
+            </Field>
+            <Field label="Joining Date"><Input type="date" value={empForm.joiningDate} onChange={(e) => setEmpForm({ ...empForm, joiningDate: e.target.value })} /></Field>
+            <Field label="Status">
+              <Select value={empForm.status} onChange={(e) => setEmpForm({ ...empForm, status: e.target.value })}>
+                <option value="ACTIVE">Active</option>
+                <option value="INACTIVE">Inactive</option>
+              </Select>
+            </Field>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+            <Button variant="secondary" onClick={() => setEmpModal(null)}>Cancel</Button>
+            <Button disabled={!empForm.fullName.trim() || !empForm.department.trim() || saveEmp.isPending} onClick={() => saveEmp.mutate()}>
+              {saveEmp.isPending ? 'Saving…' : 'Save Employee'}
+            </Button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Pay Salary Modal */}
+      {payRow && (
+        <Modal open={!!payRow} title={`Pay Salary — ${payRow.full_name}`} onClose={() => setPayRow(null)} width={520}>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <div style={{ background: '#F5F6F3', padding: 12, borderRadius: 10, fontSize: 13 }}>
+              <div><strong>{payRow.full_name}</strong> ({payRow.department}) · {MONTH_NAMES[month - 1]} {year}</div>
+              <div>Base Salary: <strong>{formatInr(Number(payRow.base_salary ?? 0))}</strong> · Already Paid: <strong>{formatInr(Number(payRow.paid_amount ?? 0))}</strong></div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <Field label="Previous Advance (₹)">
+                <Input type="text" inputMode="decimal" value={payForm.advanceDeduction} onWheel={(e) => e.currentTarget.blur()}
+                  onChange={(e) => { if (e.target.value === '' || /^\d*(\.\d{0,2})?$/.test(e.target.value)) setPayForm({ ...payForm, advanceDeduction: e.target.value }); }} />
+              </Field>
+              <Field label="Other Deductions (₹)">
+                <Input type="text" inputMode="decimal" value={payForm.otherDeduction} onWheel={(e) => e.currentTarget.blur()}
+                  onChange={(e) => { if (e.target.value === '' || /^\d*(\.\d{0,2})?$/.test(e.target.value)) setPayForm({ ...payForm, otherDeduction: e.target.value }); }} />
+              </Field>
+              <Field label="Final Payable Amount (₹)" required>
+                <Input type="text" inputMode="decimal" value={payForm.payAmount} onWheel={(e) => e.currentTarget.blur()}
+                  onChange={(e) => { if (e.target.value === '' || /^\d*(\.\d{0,2})?$/.test(e.target.value)) setPayForm({ ...payForm, payAmount: e.target.value }); }} />
+              </Field>
+              <Field label="Payment Date" required>
+                <Input type="date" value={payForm.paymentDate} onChange={(e) => setPayForm({ ...payForm, paymentDate: e.target.value })} />
+              </Field>
+              <Field label="Payment Method" required>
+                <Select value={payForm.paymentMethod} onChange={(e) => setPayForm({ ...payForm, paymentMethod: e.target.value })}>
+                  <option value="UPI">UPI</option>
+                  <option value="CASH">Cash</option>
+                  <option value="BANK_TRANSFER">Bank Transfer</option>
+                  <option value="OTHER">Other</option>
+                </Select>
+              </Field>
+              <Field label="Reference / UTR">
+                <Input value={payForm.referenceNo} onChange={(e) => setPayForm({ ...payForm, referenceNo: e.target.value })} />
+              </Field>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+              <Button variant="secondary" onClick={() => setPayRow(null)}>Cancel</Button>
+              <Button disabled={Number(payForm.payAmount || 0) <= 0 || submitPay.isPending} onClick={() => submitPay.mutate()}>
+                {submitPay.isPending ? 'Processing…' : 'Confirm Salary Payment'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   );

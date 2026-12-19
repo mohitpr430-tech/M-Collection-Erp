@@ -58,13 +58,15 @@ public class CheckoutService {
     private final IdempotencyService idempotency;
     private final AuditService audit;
     private final JdbcTemplate jdbc;
+    private final com.mcollection.erp.integrations.GelaxWhatsAppService whatsapp;
 
     public CheckoutService(PosCartRepository carts, PosCartService cartService, PosQueryService queries,
                            SaleRepository sales, SaleItemRepository items, SalePaymentRepository payments,
                            StockPostingService stock, CompanyRepository companies,
                            DocNumberService docNumbers, IdempotencyService idempotency,
                            AuditService audit, JdbcTemplate jdbc,
-            CostingService costing, AccountingEventService accountingEvents) {
+            CostingService costing, AccountingEventService accountingEvents,
+            com.mcollection.erp.integrations.GelaxWhatsAppService whatsapp) {
         this.carts = carts;
         this.cartService = cartService;
         this.queries = queries;
@@ -79,6 +81,7 @@ public class CheckoutService {
         this.jdbc = jdbc;
         this.costing = costing;
         this.accountingEvents = accountingEvents;
+        this.whatsapp = whatsapp;
     }
 
     /** Fully computed, validated checkout plan (method-local — no shared state). */
@@ -172,20 +175,25 @@ public class CheckoutService {
         BigDecimal taxTotal = cgstTotal.add(sgstTotal).add(igstTotal);
         BigDecimal grandTotal = TaxMath.grandTotal(taxableTotal.add(taxTotal), cart.getInvoiceDiscountAmount());
 
-        // ---- payment validation: supports full, partial, COD, or unpaid (0 <= applied <= grandTotal) ----
+        // ---- payment validation: supports full, partial, COD, CREDIT, or unpaid (0 <= applied <= grandTotal) ----
         List<PosDtos.PaymentRequest> reqPayments = req.payments() != null ? req.payments() : List.of();
         List<String> allowedMethods = List.of(
                 SalePayment.M_CASH, SalePayment.M_UPI, SalePayment.M_CARD,
-                "BANK_TRANSFER", "COD", "OTHER"
+                "BANK_TRANSFER", "COD", "CREDIT", "OTHER"
         );
         BigDecimal appliedTotal = BigDecimal.ZERO;
         BigDecimal collectedTotal = BigDecimal.ZERO;
         BigDecimal cashTendered = BigDecimal.ZERO;
         boolean hasCod = false;
+        boolean hasCredit = false;
         List<PlannedPayment> plannedPayments = new ArrayList<>();
         for (PosDtos.PaymentRequest p : reqPayments) {
             if (p.method() == null || !allowedMethods.contains(p.method())) {
                 throw new ApiExceptions.ValidationException("Unsupported payment method: " + p.method());
+            }
+            if ("CREDIT".equals(p.method())) {
+                hasCredit = true;
+                continue;
             }
             if (p.amount() == null || p.amount().signum() <= 0) {
                 throw new ApiExceptions.ValidationException("Payment amounts must be positive");
@@ -223,9 +231,40 @@ public class CheckoutService {
             throw new ApiExceptions.ValidationException(
                     "Payments total " + appliedTotal + " cannot exceed payable amount " + grandTotal);
         }
+        if (hasCredit && (cart.getCustomerName() == null || cart.getCustomerName().isBlank()
+                || cart.getCustomerMobile() == null || cart.getCustomerMobile().isBlank())) {
+            throw new ApiExceptions.ValidationException(
+                    "Customer Name and Mobile Number are required for Credit / Pay Later sales.");
+        }
 
         // ---- stock validation BEFORE any write ----
         validateStock(cart.getWarehouseId(), lines);
+
+        // ---- reuse or register customer when mobile is provided ----
+        if (cart.getCustomerMobile() != null && !cart.getCustomerMobile().isBlank()
+                && cart.getCustomerName() != null && !cart.getCustomerName().isBlank()) {
+            String mob = cart.getCustomerMobile().trim();
+            List<UUID> existingCust = jdbc.queryForList(
+                    "SELECT id FROM customers WHERE company_id = ? AND mobile = ? LIMIT 1",
+                    UUID.class, companyId, mob);
+            if (existingCust.isEmpty()) {
+                List<UUID> catIds = jdbc.queryForList(
+                        "SELECT id FROM customer_categories WHERE code = 'RETAIL' LIMIT 1", UUID.class);
+                if (!catIds.isEmpty()) {
+                    String custCode = "CUST-" + System.currentTimeMillis() % 1000000L + "-" + (int)(Math.random() * 90 + 10);
+                    jdbc.update("""
+                            INSERT INTO customers (id, company_id, code, business_name, contact_person, mobile,
+                                billing_address, city, state, pincode, category_id, status, created_by)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
+                            ON CONFLICT DO NOTHING
+                            """,
+                            UUID.randomUUID(), companyId, custCode, cart.getCustomerName().trim(),
+                            cart.getCustomerName().trim(), mob, cart.getCustomerAddress(),
+                            cart.getCustomerCity(), cart.getCustomerState(), cart.getCustomerPincode(),
+                            catIds.get(0), actor.userId());
+                }
+            }
+        }
 
         // ---- persist sale (invoice number first, then children) ----
         Sale sale = new Sale();
@@ -244,6 +283,11 @@ public class CheckoutService {
         sale.setCustomerCity(cart.getCustomerCity());
         sale.setCustomerVillage(cart.getCustomerVillage());
         sale.setCustomerPincode(cart.getCustomerPincode());
+        if (req.dueDate() != null && !req.dueDate().isBlank()) {
+            sale.setDueDate(java.time.LocalDate.parse(req.dueDate()));
+        } else if (cart.getDueDate() != null) {
+            sale.setDueDate(cart.getDueDate());
+        }
         String channel = (req.salesChannel() != null && !req.salesChannel().isBlank())
                 ? req.salesChannel().trim().toUpperCase()
                 : (cart.getSalesChannel() != null ? cart.getSalesChannel() : "PHYSICAL_SHOP");
@@ -357,6 +401,30 @@ public class CheckoutService {
                     "total", cogsTotal.toPlainString(),
                     "ref", sale.getInvoiceNo(),
                     "narration", "COGS for " + sale.getInvoiceNo()));
+        }
+        if (sale.getCustomerMobile() != null && !sale.getCustomerMobile().isBlank()
+                && !Sale.ST_CANCELLED.equals(sale.getStatus())) {
+            try {
+                String ch = sale.getSalesChannel() != null ? sale.getSalesChannel() : "PHYSICAL_SHOP";
+                String ev = "WHOLESALE".equals(ch) ? "WHOLESALE_ORDER" : "POS_PURCHASE";
+                whatsapp.dispatchEvent(
+                        ev,
+                        ch,
+                        sale.getCustomerName(),
+                        sale.getCustomerMobile(),
+                        Map.of(
+                                "invoice_no", sale.getInvoiceNo(),
+                                "order_no", sale.getInvoiceNo(),
+                                "purchase_date", java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).toString(),
+                                "payment_status", sale.getPaymentStatus()
+                        ),
+                        "SALE",
+                        sale.getId(),
+                        "SALE:" + sale.getId()
+                );
+            } catch (Exception ignored) {
+                // WhatsApp dispatch must never block or roll back a completed POS sale
+            }
         }
         return new PosDtos.CheckoutResponse(sale.getId(), sale.getInvoiceNo(), grandTotal,
                 sale.getChangeDue(), sale.getPaymentStatus(), sale.getBalanceDue(), sale.getStatus());

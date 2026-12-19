@@ -82,6 +82,9 @@ public class Sale extends VersionedEntity {
     @Column(name = "customer_pincode", length = 20)
     private String customerPincode;
 
+    @Column(name = "due_date")
+    private java.time.LocalDate dueDate;
+
     @Column(name = "subtotal", nullable = false, precision = 19, scale = 4)
     private BigDecimal subtotal = BigDecimal.ZERO;
 
@@ -167,6 +170,8 @@ public class Sale extends VersionedEntity {
     public void setCustomerVillage(String v) { this.customerVillage = v; }
     public String getCustomerPincode() { return customerPincode; }
     public void setCustomerPincode(String v) { this.customerPincode = v; }
+    public java.time.LocalDate getDueDate() { return dueDate; }
+    public void setDueDate(java.time.LocalDate v) { this.dueDate = v; }
     public BigDecimal getSubtotal() { return subtotal; }
     public void setSubtotal(BigDecimal v) { this.subtotal = v; }
     public BigDecimal getItemDiscountTotal() { return itemDiscountTotal; }

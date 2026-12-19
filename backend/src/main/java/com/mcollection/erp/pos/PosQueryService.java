@@ -74,6 +74,8 @@ public class PosQueryService {
                 WHERE p.company_id = ?
                   AND pv.status = 'ACTIVE' AND p.status = 'ACTIVE'
                   AND (?::text IS NULL OR lower(pv.sku) LIKE ?::text OR lower(p.name) LIKE ?::text
+                       OR lower(p.code) LIKE ?::text
+                       OR lower(coalesce(p.model_name, '')) LIKE ?::text
                        OR lower(coalesce(p.article_no, '')) LIKE ?::text
                        OR lower(coalesce(pv.color_name, '')) LIKE ?::text)
                   AND (?::uuid IS NULL OR p.category_id = ?::uuid)
@@ -88,7 +90,7 @@ public class PosQueryService {
                         rs.getBigDecimal("selling_price") == null ? BigDecimal.ZERO : rs.getBigDecimal("selling_price"),
                         rs.getBigDecimal("available"), rs.getString("product_status"),
                         rs.getString("main_image_id") == null ? null : UUID.fromString(rs.getString("main_image_id"))),
-                UUID.fromString(warehouseId.toString()), companyId, like, like, like, like, categoryId, categoryId);
+                UUID.fromString(warehouseId.toString()), companyId, like, like, like, like, like, like, like, categoryId, categoryId);
     }
 
     /** Barcode identify — exact registry hit; inactive/unknown rejected with clear codes. */

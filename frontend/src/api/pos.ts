@@ -42,7 +42,7 @@ export interface SettingsView {
 export interface TerminalView { id: string; code: string; name: string; warehouseId: string; warehouseCode: string; status: string }
 
 export interface PaymentRequest {
-  method: 'CASH' | 'UPI' | 'CARD' | 'BANK_TRANSFER' | 'COD' | 'OTHER'; amount: number; tenderedAmount?: number;
+  method: 'CASH' | 'UPI' | 'CARD' | 'BANK_TRANSFER' | 'COD' | 'CREDIT' | 'OTHER'; amount: number; tenderedAmount?: number;
   referenceNo?: string; txnId?: string;
 }
 

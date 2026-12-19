@@ -53,7 +53,8 @@ public final class PosDtos {
                                     String customerAddress,
                                     String customerCity,
                                     String customerVillage,
-                                    String customerPincode) {}
+                                    String customerPincode,
+                                    String dueDate) {}
 
     public record CartItemView(UUID variantId, String sku, String productName, String sizeValue,
                                String colorName, BigDecimal qty, BigDecimal unitPrice,
@@ -72,7 +73,7 @@ public final class PosDtos {
     public record PaymentRequest(String method, BigDecimal amount, BigDecimal tenderedAmount,
                                  String referenceNo, String txnId) {}
 
-    public record CheckoutRequest(UUID cartId, List<PaymentRequest> payments, String notes, String salesChannel) {}
+    public record CheckoutRequest(UUID cartId, List<PaymentRequest> payments, String notes, String salesChannel, String dueDate) {}
 
     public record CheckoutResponse(UUID saleId, String invoiceNo, BigDecimal grandTotal,
                                    BigDecimal changeDue, String paymentStatus,
